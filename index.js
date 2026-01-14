@@ -1,16 +1,16 @@
-import { MongoClient } from 'mongodb'
-import fs from 'fs'
-import path from 'path'
-import axios from 'axios'
-import 'dotenv/config'
-import pLimit from 'p-limit'
-import winston from 'winston'
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
 
-const {
-  MONGO_URI,
-  API_KEY,
-  DRY_RUN
-} = process.env
+const { MongoClient } = require('mongodb')
+const fs = require('fs')
+const path = require('path')
+const axios = require('axios')
+require('dotenv').config()
+const pLimit = require('p-limit')
+const winston = require('winston')
+
+const MONGO_URI = "****";
+const API_KEY = "*****";
+const DRY_RUN = true;
 
 const API_URL = 'https://bigdata.edxsolutions.com/api/dev/upload_documents/supplementary_docs'
 const CONCURRENCY = 3
@@ -46,7 +46,7 @@ function tipoDoc(nombre) {
 
 async function enviarAPI(payload, intento = 1) {
 
-  if (DRY_RUN === 'true') {
+  if (DRY_RUN === true) {
     logger.info(`[DRY-RUN] Simulado envío`)
     return { simulated: true }
   }
@@ -146,9 +146,10 @@ async function main() {
   const admin = client.db().admin()
   const { databases } = await admin.listDatabases()
 
-  const rfcDBs = databases
+  /*const rfcDBs = databases
     .map(d => d.name)
-    .filter(esRFC)
+    .filter(esRFC)*/
+  const rfcDBs = ['AAGB980924BX7'] // <-- TU BD DE PRUEBA
 
 
   const success = []
@@ -160,7 +161,7 @@ async function main() {
     const db = client.db(dbName)
     const col = db.collection('data')
 
-    const docs = await col.find({}).limit(3).toArray()
+    const docs = await col.find({}).limit(2).toArray()
 
     for (const doc of docs) {
 
