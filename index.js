@@ -12,9 +12,11 @@ const {
   DRY_RUN
 } = process.env
 
-const API_URL = 'https://bigdata.edxsolutions.com/api/dev/upload_documents/supplementary_docs'
-const CONCURRENCY = 3
-const limit = pLimit(CONCURRENCY)
+const API_URL = 'https://bigdata.edxsolutions.com/api/dev/upload_documents/';
+const EP_SUPPLEMENTARY_DOCS = 'supplementary_docs';
+const EP_INVOICE = 'invoice'
+const CONCURRENCY = 3;
+const limit = pLimit(CONCURRENCY);
 
 // LOGGER
 const logger = winston.createLogger({
@@ -44,7 +46,7 @@ function tipoDoc(nombre) {
   return 'other'
 }
 
-async function enviarAPI(payload, intento = 1) {
+async function enviarAPI(endpoint, payload, intento = 1) {
 
   if (DRY_RUN === 'true') {
     logger.info(`[DRY-RUN] Simulado envío`)
@@ -52,7 +54,7 @@ async function enviarAPI(payload, intento = 1) {
   }
 
   try {
-    return await axios.post(API_URL, payload, {
+    return await axios.post(API_URL+endpoint, payload, {
       headers: {
         'X-API-Key': API_KEY,
         'Content-Type': 'application/json'
@@ -64,7 +66,7 @@ async function enviarAPI(payload, intento = 1) {
 
     if (intento <= 3) {
       logger.warn(`Reintento ${intento}`)
-      return enviarAPI(payload, intento + 1)
+      return enviarAPI(endpoint, payload, intento + 1)
     }
 
     throw err
@@ -87,11 +89,25 @@ function obtenerSourceValido(sources) {
 }
 
 
-async function procesarDoc(col, doc) {
+async function procesarDoc(col, historyCol, doc, dbOrigen) {
 
   const source = obtenerSourceValido(doc.sources)
 
   if (!source) {
+
+    const registro = {
+      uuid: doc.uuid,
+      dbOrigen,
+      fileName: null,
+      filePath: null,
+      status: 'failed',
+      apiResponse: null,
+      error: 'Sin source válido',
+      fecha: new Date()
+    }
+
+    await historyCol.insertOne(registro)
+
     logger.warn(`Sin source válido para ${doc.uuid}`)
     return { uuid: doc.uuid, success: false }
   }
@@ -100,6 +116,20 @@ async function procesarDoc(col, doc) {
   const ruta = path.join(filePath, fileName)
 
   if (!fs.existsSync(ruta)) {
+
+    const registro = {
+      uuid: doc.uuid,
+      dbOrigen,
+      fileName,
+      filePath,
+      status: 'failed',
+      apiResponse: null,
+      error: 'Archivo no existe',
+      fecha: new Date()
+    }
+
+    await historyCol.insertOne(registro)
+
     logger.error(`No existe ruta para: ${doc.uuid}`)
     return { uuid: doc.uuid, success: false }
   }
@@ -117,23 +147,63 @@ async function procesarDoc(col, doc) {
     docAPI.document_name = fileName
   }
 
-  const payload = {
+  const payloadSupplementaryDoc = {
     invoice_uuid: doc.uuid,
-    issued_at: doc.fechaTimbrado?.split('T')[0],
     documents: [docAPI]
+  }
+  const payloadInvoice = {
+    entry_point: "emision",
+    documents: [
+      {
+        "document_type": 'xml',
+        "document_data": docAPI.document_data
+      },
+    ]
   }
 
   logger.info(`Procesando: ${fileName}`)
 
-  const apiResponse = await enviarAPI(payload)
+  try {
 
-  if (!apiResponse) {
+    const apiResponse = await enviarAPI(EP_INVOICE,payloadInvoice)
+    //const apiResponse = await enviarAPI(EP_SUPPLEMENTARY_DOC, payloadSupplementaryDoc)
+
+    const registro = {
+      uuid: doc.uuid,
+      dbOrigen,
+      fileName,
+      filePath,
+      status: 'success',
+      apiResponse: apiResponse?.data || apiResponse,
+      error: null,
+      fecha: new Date()
+    }
+
+    await historyCol.insertOne(registro)
+
+    logger.info(`✔ OK: ${fileName}`)
+
+    return { uuid: doc.uuid, success: true }
+
+  } catch (err) {
+
+    const registro = {
+      uuid: doc.uuid,
+      dbOrigen,
+      fileName,
+      filePath,
+      status: 'failed',
+      apiResponse: err?.response?.data || null,
+      error: err.message,
+      fecha: new Date()
+    }
+
+    await historyCol.insertOne(registro)
+
+    logger.error(`Error API: ${doc.uuid}`)
+
     return { uuid: doc.uuid, success: false }
   }
-
-  logger.info(`✔ OK: ${fileName}`)
-
-  return { uuid: doc.uuid, success: true }
 }
 
 async function main() {
@@ -146,13 +216,15 @@ async function main() {
   const admin = client.db().admin()
   const { databases } = await admin.listDatabases()
 
-  const rfcDBs = databases
-    .map(d => d.name)
-    .filter(esRFC)
+  const rfcDBs = ['AAGB980924BX7']
 
+  // BD HISTORIAL
+  const historyDB = client.db('docs-migration')
+  const historyCol = historyDB.collection('api_upload_history')
 
   const success = []
   const failed = []
+
   for (const dbName of rfcDBs) {
 
     logger.info(`--- ${dbName} ---`)
@@ -160,11 +232,18 @@ async function main() {
     const db = client.db(dbName)
     const col = db.collection('data')
 
-    const docs = await col.find({}).limit(3).toArray()
+    const docs = await col.find({
+      fechaTimbrado: {
+        $gte: new Date('2024-02-01'),
+        $lte: new Date('2024-02-29')
+      }
+    }).limit(2).toArray()
 
     for (const doc of docs) {
 
-      const r = await limit(() => procesarDoc(col, doc))
+      const r = await limit(() =>
+        procesarDoc(col, historyCol, doc, dbName)
+      )
 
       if (!r) continue
 
@@ -174,6 +253,7 @@ async function main() {
         failed.push(r.uuid)
     }
   }
+
   logger.info(`✔ SUCCESS (${success.length})`)
   logger.info(success)
 
