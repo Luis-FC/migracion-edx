@@ -12,18 +12,10 @@ const {
   MONGO_URI
 } = process.env
 
-<<<<<<< HEAD
-const API_URL = 'https://bigdata.edxsolutions.com/api/dev/upload_documents/';
-const EP_SUPPLEMENTARY_DOCS = 'supplementary_docs';
-const EP_INVOICE = 'invoice'
-const CONCURRENCY = 3;
-const limit = pLimit(CONCURRENCY);
-=======
 const CONCURRENCY = 30
 const BATCH_SIZE = CONCURRENCY * 2.5
 const CURSOR_BATCH = CONCURRENCY * 3
 const BULK = 500
->>>>>>> codFuncional
 
 const limit = pLimit(CONCURRENCY)
 const RUN_ID = new Date()
