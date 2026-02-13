@@ -30,8 +30,15 @@ export const docsInProgress = new client.Gauge({
   help: 'Documentos en proceso'
 })
 
+export const fileReadLatency = new client.Histogram({
+  name: 'file_read_latency_ms',
+  help: 'Latencia de lectura de archivos en ms',
+  buckets: [10, 50, 100, 200, 500, 1000, 2000]
+})
+
 register.registerMetric(docsProcessed)
 register.registerMetric(docsSent)
 register.registerMetric(docsFailed)
 register.registerMetric(apiLatency)
 register.registerMetric(docsInProgress)
+register.registerMetric(fileReadLatency)
