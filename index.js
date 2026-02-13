@@ -35,36 +35,12 @@ app.listen(3000, () =>
 
 let buffer = []
 
-<<<<<<< HEAD
-async function enviarAPI(endpoint, payload, intento = 1) {
-
-  if (DRY_RUN === 'true') {
-    logger.info(`[DRY-RUN] Simulado envío`)
-    return { simulated: true }
-  }
-
-  try {
-    return await axios.post(API_URL+endpoint, payload, {
-      headers: {
-        'X-API-Key': API_KEY,
-        'Content-Type': 'application/json'
-      },
-      timeout: 30000
-    })
-  }
-  catch (err) {
-
-    if (intento <= 3) {
-      logger.warn(`Reintento ${intento}`)
-      return enviarAPI(endpoint, payload, intento + 1)
-=======
 async function registrarBulk(col, data) {
   buffer.push({
     updateOne: {
       filter: { uuid: data.uuid, dbOrigen: data.dbOrigen },
       update: { $set: { ...data, fecha: new Date() } },
       upsert: true
->>>>>>> codFuncional
     }
   })
 
@@ -95,123 +71,6 @@ async function cargarUuidsEnviados(historyCol, dbOrigen, dateFrom, dateTo) {
 
 /* ===== ESTADO ===== */
 
-<<<<<<< HEAD
-async function procesarDoc(col, historyCol, doc, dbOrigen) {
-
-  const source = obtenerSourceValido(doc.sources)
-
-  if (!source) {
-
-    const registro = {
-      uuid: doc.uuid,
-      dbOrigen,
-      fileName: null,
-      filePath: null,
-      status: 'failed',
-      apiResponse: null,
-      error: 'Sin source válido',
-      fecha: new Date()
-    }
-
-    await historyCol.insertOne(registro)
-
-    logger.warn(`Sin source válido para ${doc.uuid}`)
-    return { uuid: doc.uuid, success: false }
-  }
-
-  const { filePath, fileName } = source
-  const ruta = path.join(filePath, fileName)
-
-  if (!fs.existsSync(ruta)) {
-
-    const registro = {
-      uuid: doc.uuid,
-      dbOrigen,
-      fileName,
-      filePath,
-      status: 'failed',
-      apiResponse: null,
-      error: 'Archivo no existe',
-      fecha: new Date()
-    }
-
-    await historyCol.insertOne(registro)
-
-    logger.error(`No existe ruta para: ${doc.uuid}`)
-    return { uuid: doc.uuid, success: false }
-  }
-
-  const base64 = toBase64(ruta)
-  const tipo = tipoDoc(fileName)
-
-  const docAPI = {
-    document_type: tipo,
-    document_data: base64
-  }
-
-  if (tipo === 'other') {
-    docAPI.document_extension = path.extname(fileName)
-    docAPI.document_name = fileName
-  }
-
-  const payloadSupplementaryDoc = {
-    invoice_uuid: doc.uuid,
-    documents: [docAPI]
-  }
-  const payloadInvoice = {
-    entry_point: "emision",
-    documents: [
-      {
-        "document_type": 'xml',
-        "document_data": docAPI.document_data
-      },
-    ]
-  }
-
-  logger.info(`Procesando: ${fileName}`)
-
-  try {
-
-    const apiResponse = await enviarAPI(EP_INVOICE,payloadInvoice)
-    //const apiResponse = await enviarAPI(EP_SUPPLEMENTARY_DOC, payloadSupplementaryDoc)
-
-    const registro = {
-      uuid: doc.uuid,
-      dbOrigen,
-      fileName,
-      filePath,
-      status: 'success',
-      apiResponse: apiResponse?.data || apiResponse,
-      error: null,
-      fecha: new Date()
-    }
-
-    await historyCol.insertOne(registro)
-
-    logger.info(`✔ OK: ${fileName}`)
-
-    return { uuid: doc.uuid, success: true }
-
-  } catch (err) {
-
-    const registro = {
-      uuid: doc.uuid,
-      dbOrigen,
-      fileName,
-      filePath,
-      status: 'failed',
-      apiResponse: err?.response?.data || null,
-      error: err.message,
-      fecha: new Date()
-    }
-
-    await historyCol.insertOne(registro)
-
-    logger.error(`Error API: ${doc.uuid}`)
-
-    return { uuid: doc.uuid, success: false }
-  }
-=======
 const estado = {
   global: {
     totalDocs: 0,
@@ -221,7 +80,6 @@ const estado = {
     restantes: 0
   },
   porRfc: {}
->>>>>>> codFuncional
 }
 
 const processedTimestamps = []
@@ -353,39 +211,18 @@ async function main() {
 
   const omittedStats = {}
 
-<<<<<<< HEAD
-  const rfcDBs = ['AAGB980924BX7']
-
-  // BD HISTORIAL
-  const historyDB = client.db('docs-migration')
-  const historyCol = historyDB.collection('api_upload_history')
-
-  const success = []
-  const failed = []
-
-=======
->>>>>>> codFuncional
   for (const dbName of rfcDBs) {
 
     omittedStats[dbName] = { historial: 0, otros: 0 }
 
     const col = client.db(dbName).collection('data')
 
-<<<<<<< HEAD
-    const docs = await col.find({
-      fechaTimbrado: {
-        $gte: new Date('2024-02-01'),
-        $lte: new Date('2024-02-29')
-      }
-    }).limit(2).toArray()
-=======
     const filtro = {
       fechaTimbrado: {
         $gte: dateFrom,
         $lte: dateTo
       }
     }
->>>>>>> codFuncional
 
     const totalDocs = await col.countDocuments(filtro)
     const enviadosSet = await cargarUuidsEnviados(
@@ -395,12 +232,6 @@ async function main() {
       dateTo
     )
 
-<<<<<<< HEAD
-      const r = await limit(() =>
-        procesarDoc(col, historyCol, doc, dbName)
-      )
-=======
->>>>>>> codFuncional
 
     estado.porRfc[dbName] = {
       totalDocs,
@@ -463,12 +294,6 @@ async function main() {
       console.info(`🧠 RFC ${dbName}: ${stats.historial.toLocaleString()} docs omitidos (${pct}%)`)
     }
   }
-<<<<<<< HEAD
-
-  logger.info(`✔ SUCCESS (${success.length})`)
-  logger.info(success)
-=======
->>>>>>> codFuncional
 
   if (buffer.length)
     await historyCol.bulkWrite(buffer, { ordered: false })
