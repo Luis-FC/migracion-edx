@@ -87,11 +87,15 @@ setInterval(() => {
     const fileElapsedMin = (Date.now() - fileReadStats.startedAt) / 60000
     const fileAvg = fileReadStats.total / fileReadStats.count
     const filesPerMin = fileReadStats.count / fileElapsedMin
+    const cacheHitRate = fileReadStats.cacheHits + fileReadStats.cacheMisses > 0
+      ? ((fileReadStats.cacheHits / (fileReadStats.cacheHits + fileReadStats.cacheMisses)) * 100).toFixed(1)
+      : 0
 
     console.info(`
 📁 ===== RESUMEN LECTURA DE ARCHIVOS =====
 📂 Total archivos leídos: ${fileReadStats.count.toLocaleString()}
 ⏱️ Latencia Lectura (ms): min=${fileReadStats.min.toFixed(0)} | avg=${fileAvg.toFixed(0)} | max=${fileReadStats.max.toFixed(0)}
+💾 Caché: ${fileReadStats.cacheHits.toLocaleString()} hits | ${fileReadStats.cacheMisses.toLocaleString()} misses | ${cacheHitRate}% hit rate
 🚀 Archivos/min: ${filesPerMin.toFixed(2)}
 ========================================
     `.trim())

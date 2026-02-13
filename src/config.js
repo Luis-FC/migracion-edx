@@ -39,7 +39,10 @@ export const config = {
   metricsPort: parseInt(process.env.METRICS_PORT || '3000', 10),
   
   // Limpieza
-  maxProcessedTimestamps: parseInt(process.env.MAX_PROCESSED_TIMESTAMPS || '10000', 10)
+  maxProcessedTimestamps: parseInt(process.env.MAX_PROCESSED_TIMESTAMPS || '10000', 10),
+  
+  // Cache
+  fileCacheSize: parseInt(process.env.FILE_CACHE_SIZE || '1000', 10)
 }
 
 // Valores calculados

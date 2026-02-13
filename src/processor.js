@@ -8,7 +8,7 @@ import {
 } from './metrics.js'
 
 import { enviarAPI } from './api.js'
-import { obtenerSourcePorTipo, leerBase64Seguro } from './helper.js'
+import { obtenerSourcePorTipo, leerBase64Seguro, leerArchivosParalelo } from './helper.js'
 import { config } from './config.js'
 import { logger } from './logger.js'
 
@@ -45,11 +45,8 @@ export async function procesarDoc(
   const docProcessingStart = Date.now()
   const fileReadStart = Date.now()
   
-  const xmlSource = obtenerSourcePorTipo(doc.sources, '001')
-  const pdfSource = obtenerSourcePorTipo(doc.sources, '002')
-
-  const xmlBase64 = await leerBase64Seguro(xmlSource)
-  const pdfBase64 = await leerBase64Seguro(pdfSource)
+  // Leer XML y PDF en paralelo
+  const { xmlBase64, pdfBase64 } = await leerArchivosParalelo(doc.sources)
   
   const fileReadTime = Date.now() - fileReadStart
   fileReadLatency.observe(fileReadTime)
