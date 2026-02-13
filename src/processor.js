@@ -8,18 +8,24 @@ import {
 
 import { enviarAPI } from './api.js'
 import { obtenerSourcePorTipo, leerBase64Seguro } from './helper.js'
+import { config } from './config.js'
+import { logger } from './logger.js'
 
 const EP_INVOICE = 'invoice'
 
 let failCount = 0
-const FAIL_LIMIT = 10
+let circuitBreakerActive = false
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 async function validarCircuit() {
-  if (failCount >= FAIL_LIMIT) {
-    console.error('⛔ Circuit breaker (5 min)')
-    await sleep(300000)
+  if (failCount >= config.circuitBreakerThreshold && !circuitBreakerActive) {
+    circuitBreakerActive = true
+    const waitMin = config.circuitBreakerTimeout / 60000
+    logger.error(`⛔ Circuit breaker activado: ${failCount} fallos. Esperando ${waitMin} min...`)
+    await sleep(config.circuitBreakerTimeout)
     failCount = 0
+    circuitBreakerActive = false
+    logger.info('✅ Circuit breaker desactivado, reanudando...')
   }
 }
 
@@ -109,6 +115,8 @@ export async function procesarDoc(
     estado.porRfc[dbOrigen].fallidos++
     estado.global.fallidos++
 
+    const errorMsg = err.response?.data?.detail?.[0]?.msg || err.message || 'Error desconocido'
+    
     await registrarBulk(historyCol, {
       uuid: doc.uuid,
       dbOrigen,
@@ -117,7 +125,8 @@ export async function procesarDoc(
       status: 'failed',
       error: {
         errorId: 0,
-        mensaje: err.message
+        mensaje: errorMsg,
+        statusCode: err.response?.status
       }
     })
   }

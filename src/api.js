@@ -1,11 +1,7 @@
 import axios from 'axios'
-import 'dotenv/config'
 import { apiLatency } from './metrics.js'
 import { logger } from './logger.js'
-
-const { API_KEY, DRY_RUN } = process.env
-//const API_URL = 'https://bigdata-prod.edxsolutions.com/upload_documents/'
-const API_URL = "http://10.0.0.13:8000/"
+import { config } from './config.js'
 
 // ======== STATS EN MEMORIA ========
 export const apiStats = {
@@ -18,14 +14,11 @@ export const apiStats = {
   startedAt: Date.now()
 }
 
-const TIMEOUT_MS = 10000
-const ZOMBIE_THRESHOLD = 5
-
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 export async function enviarAPI(endpoint, payload, uuid, intento = 1) {
 
-  if (DRY_RUN === 'true') {
+  if (config.dryRun) {
     logger.info(`🧪 [API] DRY_RUN activo endpoint=${endpoint}`)
     return { simulated: true }
   }
@@ -36,13 +29,13 @@ export async function enviarAPI(endpoint, payload, uuid, intento = 1) {
   const start = Date.now()
 
   try {
-    const url = API_URL+endpoint
+    const url = config.apiUrl + endpoint
     const resp = await axios.post(url, payload, {
       headers: {
-        'X-API-Key': API_KEY,
+        'X-API-Key': config.apiKey,
         'Content-Type': 'application/json'
       },
-      timeout: TIMEOUT_MS
+      timeout: config.apiTimeout
     })
 
     apiStats.consecutiveTimeouts = 0
@@ -61,19 +54,21 @@ export async function enviarAPI(endpoint, payload, uuid, intento = 1) {
     if (isTimeout) {
       apiStats.timeouts++
       apiStats.consecutiveTimeouts++
+    } else {
+      apiStats.consecutiveTimeouts = 0
     }
 
-    console.error(
+    logger.error(
       `❌ [API] Error uuid=${uuid} status=${status} mensaje: ${msg} intento=${intento}`
     )
 
-    if (apiStats.consecutiveTimeouts >= ZOMBIE_THRESHOLD) {
-      console.error(
+    if (apiStats.consecutiveTimeouts >= config.zombieThreshold) {
+      logger.error(
         `🧟‍♂️ [API] POSIBLE API ZOMBIE: ${apiStats.consecutiveTimeouts} timeouts consecutivos`
       )
     }
 
-    if (intento <= 5 && (isTimeout || err.response?.status >= 500)) {
+    if (intento <= config.maxRetries && (isTimeout || err.response?.status >= 500)) {
       const backoff = 2 ** intento * 1000
       logger.warn(`⏳ [API] Reintentando en ${backoff / 1000}s`)
       await sleep(backoff)
@@ -89,10 +84,6 @@ export async function enviarAPI(endpoint, payload, uuid, intento = 1) {
     apiStats.max = Math.max(apiStats.max, ms)
     apiStats.total += ms
     apiStats.count++
-
-    logger.info(
-      `⏱️ [API] Tiempo de espera: ${(ms / 1000).toFixed(2)} segundos`
-    )
 
     stopTimer()
   }

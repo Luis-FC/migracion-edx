@@ -1,5 +1,4 @@
 import { MongoClient } from 'mongodb'
-import 'dotenv/config'
 import pLimit from 'p-limit'
 import express from 'express'
 
@@ -7,17 +6,10 @@ import { procesarDoc } from './src/processor.js'
 import { register } from './src/metrics.js'
 import { apiStats } from './src/api.js'
 import { fileReadStats } from './src/helper.js'
+import { config } from './src/config.js'
+import { cargarUuidsEnviados, registrarBulk as registrarBulkDB } from './src/db.js'
 
-const {
-  MONGO_URI
-} = process.env
-
-const CONCURRENCY = 30
-const BATCH_SIZE = CONCURRENCY * 2.5
-const CURSOR_BATCH = CONCURRENCY * 3
-const BULK = 500
-
-const limit = pLimit(CONCURRENCY)
+const limit = pLimit(config.concurrency)
 const RUN_ID = new Date()
 /* ===== PROMETHEUS ===== */
 
@@ -27,8 +19,8 @@ app.get('/metrics', async (_, res) => {
   res.end(await register.metrics())
 })
 
-app.listen(3000, () =>
-  console.log('📡 Metrics en http://localhost:3000/metrics')
+app.listen(config.metricsPort, () =>
+  console.log(`📡 Metrics en http://localhost:${config.metricsPort}/metrics`)
 )
 
 /* ===== BULK ===== */
@@ -36,37 +28,7 @@ app.listen(3000, () =>
 let buffer = []
 
 async function registrarBulk(col, data) {
-  buffer.push({
-    updateOne: {
-      filter: { uuid: data.uuid, dbOrigen: data.dbOrigen },
-      update: { $set: { ...data, fecha: new Date() } },
-      upsert: true
-    }
-  })
-
-  if (buffer.length >= BULK) {
-    await col.bulkWrite(buffer, { ordered: false })
-    buffer = []
-  }
-}
-
-/* ===== UTILS ===== */
-
-async function cargarUuidsEnviados(historyCol, dbOrigen, dateFrom, dateTo) {
-  const cursor = historyCol.find(
-    {
-      dbOrigen,
-      fechaTimbrado: { $gte: dateFrom, $lte: dateTo },
-      $or: [{ status: "sent" }, { "error.errorId": 1 }]
-    },
-    { projection: { uuid: 1 } }
-  )
-
-  const set = new Set()
-  for await (const d of cursor)
-    set.add(d.uuid)
-
-  return set
+  await registrarBulkDB(col, data, buffer, config.bulkSize)
 }
 
 /* ===== ESTADO ===== */
@@ -84,8 +46,16 @@ const estado = {
 
 const processedTimestamps = []
 
+// Limpieza periódica del array de timestamps
+setInterval(() => {
+  if (processedTimestamps.length > config.maxProcessedTimestamps) {
+    const toRemove = processedTimestamps.length - config.maxProcessedTimestamps
+    processedTimestamps.splice(0, toRemove)
+    console.log(`🧹 Limpieza: ${toRemove} timestamps antiguos removidos`)
+  }
+}, 60000) // Cada minuto
+
 /* ===== LOG CADA 5 MIN ===== */
-const LOG_INTERVAL_MS = 5 * 60 * 1000
 setInterval(() => {
 
   if (apiStats.count === 0) return
@@ -157,7 +127,7 @@ ${resumenLineas.join('\n')}
 ========================================
 `)
 
-}, LOG_INTERVAL_MS)
+}, config.logInterval)
 
 
 /* ===== MAIN ===== */
@@ -202,8 +172,15 @@ const dateTo = new Date('2026-01-31T23:59:59Z')
 
 async function main() {
 
-  const client = new MongoClient(MONGO_URI)
+  const client = new MongoClient(config.mongoUri, {
+    maxPoolSize: 50,
+    minPoolSize: 10,
+    maxIdleTimeMS: 30000
+  })
+  
+  console.log('🔌 Conectando a MongoDB...')
   await client.connect()
+  console.log('✅ Conectado a MongoDB')
 
   const historyCol = client
     .db('docs-history-migration-prod')
@@ -248,7 +225,7 @@ async function main() {
 
     const cursor = col.find(filtro, {
       noCursorTimeout: true,
-      batchSize: CURSOR_BATCH
+      batchSize: config.cursorBatch
     })
 
     let tareas = []
@@ -277,7 +254,7 @@ async function main() {
           })
         )
 
-        if (tareas.length >= BATCH_SIZE) {
+        if (tareas.length >= config.batchSize) {
           await Promise.all(tareas)
           tareas = []
         }

@@ -1,0 +1,53 @@
+import 'dotenv/config'
+
+function validateEnv(key) {
+  const value = process.env[key]
+  if (!value) {
+    throw new Error(`❌ Variable de entorno requerida no encontrada: ${key}`)
+  }
+  return value
+}
+
+export const config = {
+  // MongoDB
+  mongoUri: validateEnv('MONGO_URI'),
+  
+  // API
+  apiKey: validateEnv('API_KEY'),
+  apiKeyDev: process.env.API_KEY_DEV || '',
+  apiUrl: process.env.API_URL || 'http://10.0.0.13:8000/',
+  
+  // Flags
+  dryRun: process.env.DRY_RUN === 'true',
+  resume: process.env.RESUME !== 'false',
+  
+  // Performance
+  concurrency: parseInt(process.env.CONCURRENCY || '30', 10),
+  bulkSize: parseInt(process.env.BULK_SIZE || '500', 10),
+  batchMultiplier: parseFloat(process.env.BATCH_MULTIPLIER || '2.5'),
+  cursorBatchMultiplier: parseInt(process.env.CURSOR_BATCH_MULTIPLIER || '3', 10),
+  
+  // Timeouts y reintentos
+  apiTimeout: parseInt(process.env.API_TIMEOUT || '10000', 10),
+  maxRetries: parseInt(process.env.MAX_RETRIES || '5', 10),
+  circuitBreakerThreshold: parseInt(process.env.CIRCUIT_BREAKER_THRESHOLD || '10', 10),
+  circuitBreakerTimeout: parseInt(process.env.CIRCUIT_BREAKER_TIMEOUT || '300000', 10),
+  zombieThreshold: parseInt(process.env.ZOMBIE_THRESHOLD || '5', 10),
+  
+  // Logs
+  logInterval: parseInt(process.env.LOG_INTERVAL || '300000', 10), // 5 min
+  metricsPort: parseInt(process.env.METRICS_PORT || '3000', 10),
+  
+  // Limpieza
+  maxProcessedTimestamps: parseInt(process.env.MAX_PROCESSED_TIMESTAMPS || '10000', 10)
+}
+
+// Valores calculados
+config.batchSize = Math.floor(config.concurrency * config.batchMultiplier)
+config.cursorBatch = config.concurrency * config.cursorBatchMultiplier
+
+console.log('✅ Configuración cargada correctamente')
+console.log(`   Concurrencia: ${config.concurrency}`)
+console.log(`   Batch size: ${config.batchSize}`)
+console.log(`   Bulk size: ${config.bulkSize}`)
+console.log(`   DRY_RUN: ${config.dryRun}`)
