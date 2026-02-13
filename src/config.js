@@ -25,7 +25,7 @@ export const config = {
   concurrency: parseInt(process.env.CONCURRENCY || '30', 10),
   bulkSize: parseInt(process.env.BULK_SIZE || '500', 10),
   batchMultiplier: parseFloat(process.env.BATCH_MULTIPLIER || '2.5'),
-  cursorBatchMultiplier: parseInt(process.env.CURSOR_BATCH_MULTIPLIER || '3', 10),
+  cursorBatchMultiplier: parseInt(process.env.CURSOR_BATCH_MULTIPLIER || '10', 10),
   
   // Timeouts y reintentos
   apiTimeout: parseInt(process.env.API_TIMEOUT || '10000', 10),
@@ -49,5 +49,6 @@ config.cursorBatch = config.concurrency * config.cursorBatchMultiplier
 console.log('✅ Configuración cargada correctamente')
 console.log(`   Concurrencia: ${config.concurrency}`)
 console.log(`   Batch size: ${config.batchSize}`)
+console.log(`   Cursor batch: ${config.cursorBatch}`)
 console.log(`   Bulk size: ${config.bulkSize}`)
 console.log(`   DRY_RUN: ${config.dryRun}`)

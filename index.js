@@ -8,6 +8,7 @@ import { apiStats } from './src/api.js'
 import { fileReadStats } from './src/helper.js'
 import { config } from './src/config.js'
 import { cargarUuidsEnviados, registrarBulk as registrarBulkDB } from './src/db.js'
+import { mongoStats, trackDocumentSkipped, getMongoStats } from './src/stats.js'
 
 const limit = pLimit(config.concurrency)
 const RUN_ID = new Date()
@@ -92,6 +93,19 @@ setInterval(() => {
 📂 Total archivos leídos: ${fileReadStats.count.toLocaleString()}
 ⏱️ Latencia Lectura (ms): min=${fileReadStats.min.toFixed(0)} | avg=${fileAvg.toFixed(0)} | max=${fileReadStats.max.toFixed(0)}
 🚀 Archivos/min: ${filesPerMin.toFixed(2)}
+========================================
+    `.trim())
+  }
+
+  const mStats = getMongoStats()
+  if (mStats.documentsRead > 0) {
+    console.info(`
+🗄️ ===== RESUMEN MONGODB =====
+📄 Documentos leídos: ${mStats.documentsRead.toLocaleString()}
+⏭️ Documentos omitidos: ${mStats.documentsSkipped.toLocaleString()}
+📦 Cursor fetches: ${mStats.cursorFetches.toLocaleString()}
+💾 Datos transferidos: ${mStats.mbTransferred} MB
+🚀 Docs/min: ${mStats.docsPerMin}
 ========================================
     `.trim())
   }
@@ -233,7 +247,14 @@ async function main() {
 
     const cursor = col.find(filtro, {
       noCursorTimeout: true,
-      batchSize: config.cursorBatch
+      batchSize: config.cursorBatch,
+      projection: {
+        uuid: 1,
+        sources: 1,
+        fechaEmision: 1,
+        fechaTimbrado: 1,
+        _id: 0
+      }
     })
 
     let tareas = []
@@ -242,10 +263,13 @@ async function main() {
 
 
     try {
+      let batchCount = 0
       for await (const doc of cursor) {
+        batchCount++
 
         if (enviadosSet.has(doc.uuid)) {
           omittedStats[dbName].historial++
+          trackDocumentSkipped()
           continue
         }
 
@@ -270,6 +294,8 @@ async function main() {
 
       if (tareas.length)
         await Promise.all(tareas)
+
+      mongoStats.documentsRead += batchCount
 
     } finally {
       await cursor.close()
