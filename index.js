@@ -63,12 +63,20 @@ setInterval(() => {
   const elapsedMin = (Date.now() - apiStats.startedAt) / 60000
   const apiAvg = apiStats.total / apiStats.count
   const docsPerMin = apiStats.count / elapsedMin
+  
+  const singleCallAvg = apiStats.singleCallCount > 0 
+    ? apiStats.singleCallTotal / apiStats.singleCallCount 
+    : 0
 
   console.info(`
 📊 ===== RESUMEN API (últimos ${elapsedMin.toFixed(1)} min) =====
 ⏱️ Ultima actualización: ${new Date()}
 📨 Total requests: ${apiStats.count.toLocaleString()}
-⏱️ Latencia API (ms): min=${apiStats.min.toFixed(0)} | avg=${apiAvg.toFixed(0)} | max=${apiStats.max.toFixed(0)}
+⏱️ Latencia API TOTAL (con reintentos):
+   min=${apiStats.min.toFixed(0)}ms | avg=${apiAvg.toFixed(0)}ms | max=${apiStats.max.toFixed(0)}ms
+⏱️ Latencia API por LLAMADA (sin reintentos):
+   min=${apiStats.singleCallMin.toFixed(0)}ms | avg=${singleCallAvg.toFixed(0)}ms | max=${apiStats.singleCallMax.toFixed(0)}ms
+📞 Total llamadas individuales: ${apiStats.singleCallCount.toLocaleString()}
 📉 Timeouts: ${apiStats.timeouts}
 🚀 Docs/min: ${docsPerMin.toFixed(2)}
 ========================================

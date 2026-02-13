@@ -3,7 +3,8 @@ import {
   docsSent,
   docsFailed,
   docsInProgress,
-  fileReadLatency
+  fileReadLatency,
+  docProcessingLatency
 } from './metrics.js'
 
 import { enviarAPI } from './api.js'
@@ -41,6 +42,7 @@ export async function procesarDoc(
   docsInProgress.inc()
   await validarCircuit()
 
+  const docProcessingStart = Date.now()
   const fileReadStart = Date.now()
   
   const xmlSource = obtenerSourcePorTipo(doc.sources, '001')
@@ -136,6 +138,9 @@ export async function procesarDoc(
 
   estado.porRfc[dbOrigen].restantes--
   estado.global.restantes--
+
+  const docProcessingTime = Date.now() - docProcessingStart
+  docProcessingLatency.observe(docProcessingTime)
 
   processedTimestamps.push(Date.now())
 }

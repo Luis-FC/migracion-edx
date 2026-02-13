@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { apiLatency } from './metrics.js'
+import { apiLatency, apiCallLatency } from './metrics.js'
 import { logger } from './logger.js'
 import { config } from './config.js'
 
@@ -11,7 +11,12 @@ export const apiStats = {
   count: 0,
   timeouts: 0,
   consecutiveTimeouts: 0,
-  startedAt: Date.now()
+  startedAt: Date.now(),
+  // Nuevas métricas separadas
+  singleCallMin: Infinity,
+  singleCallMax: 0,
+  singleCallTotal: 0,
+  singleCallCount: 0
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -27,6 +32,7 @@ export async function enviarAPI(endpoint, payload, uuid, intento = 1) {
 
   const stopTimer = apiLatency.startTimer()
   const start = Date.now()
+  const singleCallStart = Date.now()
 
   try {
     const url = config.apiUrl + endpoint
@@ -38,18 +44,35 @@ export async function enviarAPI(endpoint, payload, uuid, intento = 1) {
       timeout: config.apiTimeout
     })
 
+    const singleCallMs = Date.now() - singleCallStart
+    
+    // Métricas de llamada individual (sin reintentos)
+    apiStats.singleCallMin = Math.min(apiStats.singleCallMin, singleCallMs)
+    apiStats.singleCallMax = Math.max(apiStats.singleCallMax, singleCallMs)
+    apiStats.singleCallTotal += singleCallMs
+    apiStats.singleCallCount++
+    apiCallLatency.observe(singleCallMs)
+
     apiStats.consecutiveTimeouts = 0
 
     logger.info(
-      `✅ [API] Respuesta recibida endpoint=${endpoint} status=${resp.status}`
+      `✅ [API] Respuesta recibida endpoint=${endpoint} status=${resp.status} tiempo=${singleCallMs}ms`
     )
 
     return resp
 
   } catch (err) {
+    const singleCallMs = Date.now() - singleCallStart
     const status = err.response?.status || 'SIN_RESPUESTA'
     const msg = err.response?.data?.detail[0]?.msg || err.message || 'ERROR_DESCONOCIDO'
     const isTimeout = err.code === 'ECONNABORTED'
+
+    // Registrar tiempo de llamada fallida también
+    apiStats.singleCallMin = Math.min(apiStats.singleCallMin, singleCallMs)
+    apiStats.singleCallMax = Math.max(apiStats.singleCallMax, singleCallMs)
+    apiStats.singleCallTotal += singleCallMs
+    apiStats.singleCallCount++
+    apiCallLatency.observe(singleCallMs)
 
     if (isTimeout) {
       apiStats.timeouts++
