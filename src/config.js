@@ -37,6 +37,7 @@ export const config = {
   // Logs
   logInterval: parseInt(process.env.LOG_INTERVAL || '300000', 10), // 5 min
   metricsPort: parseInt(process.env.METRICS_PORT || '3000', 10),
+  enableMetricsServer: process.env.ENABLE_METRICS_SERVER !== 'false', // Activado por defecto
   
   // Limpieza
   maxProcessedTimestamps: parseInt(process.env.MAX_PROCESSED_TIMESTAMPS || '10000', 10),

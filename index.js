@@ -20,9 +20,13 @@ app.get('/metrics', async (_, res) => {
   res.end(await register.metrics())
 })
 
-app.listen(config.metricsPort, () =>
-  console.log(`📡 Metrics en http://localhost:${config.metricsPort}/metrics`)
-)
+if (config.enableMetricsServer) {
+  app.listen(config.metricsPort, () =>
+    console.log(`📡 Servidor de métricas Prometheus en http://localhost:${config.metricsPort}/metrics`)
+  )
+} else {
+  console.log('📊 Servidor de métricas desactivado (ENABLE_METRICS_SERVER=false)')
+}
 
 /* ===== BULK ===== */
 
