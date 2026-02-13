@@ -263,9 +263,8 @@ async function main() {
 
 
     try {
-      let batchCount = 0
       for await (const doc of cursor) {
-        batchCount++
+        mongoStats.documentsRead++
 
         if (enviadosSet.has(doc.uuid)) {
           omittedStats[dbName].historial++
@@ -294,8 +293,6 @@ async function main() {
 
       if (tareas.length)
         await Promise.all(tareas)
-
-      mongoStats.documentsRead += batchCount
 
     } finally {
       await cursor.close()
