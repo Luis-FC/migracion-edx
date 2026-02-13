@@ -73,6 +73,14 @@ setInterval(() => {
     ? apiStats.singleCallTotal / apiStats.singleCallCount 
     : 0
 
+  // Calcular métricas de archivos (fuera del if para usarlas después)
+  const fileElapsedMin = (Date.now() - fileReadStats.startedAt) / 60000
+  const fileAvg = fileReadStats.count > 0 ? fileReadStats.total / fileReadStats.count : 0
+  const filesPerMin = fileReadStats.count > 0 ? fileReadStats.count / fileElapsedMin : 0
+  const cacheHitRate = fileReadStats.cacheHits + fileReadStats.cacheMisses > 0
+    ? ((fileReadStats.cacheHits / (fileReadStats.cacheHits + fileReadStats.cacheMisses)) * 100).toFixed(1)
+    : 0
+
   console.info(`
 📊 ===== RESUMEN API (últimos ${elapsedMin.toFixed(1)} min) =====
 ⏱️ Ultima actualización: ${new Date()}
@@ -88,13 +96,6 @@ setInterval(() => {
   `.trim())
 
   if (fileReadStats.count > 0) {
-    const fileElapsedMin = (Date.now() - fileReadStats.startedAt) / 60000
-    const fileAvg = fileReadStats.total / fileReadStats.count
-    const filesPerMin = fileReadStats.count / fileElapsedMin
-    const cacheHitRate = fileReadStats.cacheHits + fileReadStats.cacheMisses > 0
-      ? ((fileReadStats.cacheHits / (fileReadStats.cacheHits + fileReadStats.cacheMisses)) * 100).toFixed(1)
-      : 0
-
     console.info(`
 📁 ===== RESUMEN LECTURA DE ARCHIVOS =====
 📂 Total archivos leídos: ${fileReadStats.count.toLocaleString()}
