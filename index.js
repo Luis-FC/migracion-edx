@@ -114,6 +114,37 @@ setInterval(() => {
     `.trim())
   }
 
+  // Análisis de cuellos de botella
+  if (apiStats.count > 100 && fileReadStats.count > 100) {
+    const fileDocsPerMin = filesPerMin / 2 // 2 archivos por doc
+    const apiDocsPerMin = docsPerMin
+    
+    console.info(`
+🔍 ===== ANÁLISIS DE RENDIMIENTO =====`)
+    
+    if (fileDocsPerMin < apiDocsPerMin * 0.8) {
+      console.warn(`⚠️ LECTURA DE ARCHIVOS es el cuello de botella!
+   Capacidad lectura: ${fileDocsPerMin.toFixed(0)} docs/min
+   Capacidad API: ${apiDocsPerMin.toFixed(0)} docs/min
+   
+   💡 Recomendaciones:
+   1. Aumenta CONCURRENCY a ${Math.ceil(config.concurrency * 1.5)}
+   2. Considera activar USE_FILE_WORKERS=true
+   3. Verifica que uses SSD (no HDD)`)
+    } else if (apiAvg > 2000 && fileAvg < 20) {
+      console.info(`✅ Lectura de archivos está optimizada
+   Latencia lectura: ${fileAvg.toFixed(0)}ms (excelente)
+   Latencia API: ${apiAvg.toFixed(0)}ms (cuello de botella)
+   
+   💡 El API es el limitante, no la lectura de archivos`)
+    } else {
+      console.info(`✅ Sistema balanceado
+   Lectura: ${fileDocsPerMin.toFixed(0)} docs/min
+   API: ${apiDocsPerMin.toFixed(0)} docs/min`)
+    }
+    console.info(`========================================`)
+  }
+
   function progressBar(percent, size = 20) {
     const safePercent = Math.max(0, Math.min(100, percent))
     const filled = Math.round((safePercent / 100) * size)

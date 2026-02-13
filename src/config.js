@@ -42,7 +42,11 @@ export const config = {
   maxProcessedTimestamps: parseInt(process.env.MAX_PROCESSED_TIMESTAMPS || '10000', 10),
   
   // Cache
-  fileCacheSize: parseInt(process.env.FILE_CACHE_SIZE || '1000', 10)
+  fileCacheSize: parseInt(process.env.FILE_CACHE_SIZE || '1000', 10),
+  
+  // Workers para lectura de archivos
+  useFileWorkers: process.env.USE_FILE_WORKERS === 'true',
+  fileWorkerPoolSize: parseInt(process.env.FILE_WORKER_POOL_SIZE || '4', 10)
 }
 
 // Valores calculados
