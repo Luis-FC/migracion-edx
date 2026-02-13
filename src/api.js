@@ -16,10 +16,45 @@ export const apiStats = {
   singleCallMin: Infinity,
   singleCallMax: 0,
   singleCallTotal: 0,
-  singleCallCount: 0
+  singleCallCount: 0,
+  // Métricas de tamaño de payload
+  payloadSizes: [],
+  timeoutsBySize: { small: 0, medium: 0, large: 0 }
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+// Calcular timeout dinámico basado en tamaño del payload
+function calcularTimeoutDinamico(payload) {
+  const payloadStr = JSON.stringify(payload)
+  const sizeKB = Buffer.byteLength(payloadStr, 'utf8') / 1024
+  
+  // Guardar estadística de tamaño
+  apiStats.payloadSizes.push(sizeKB)
+  if (apiStats.payloadSizes.length > 1000) {
+    apiStats.payloadSizes.shift() // Mantener solo últimos 1000
+  }
+  
+  // Timeout base + tiempo adicional por tamaño
+  // Fórmula: baseTimeout + (sizeKB * msPerKB)
+  const baseTimeout = config.apiTimeout
+  const msPerKB = config.apiTimeoutPerKB || 50 // 50ms por KB por defecto
+  
+  let timeout = baseTimeout + (sizeKB * msPerKB)
+  
+  // Límites min/max
+  const minTimeout = config.apiTimeoutMin || 5000
+  const maxTimeout = config.apiTimeoutMax || 60000
+  
+  timeout = Math.max(minTimeout, Math.min(maxTimeout, timeout))
+  
+  // Clasificar por tamaño para estadísticas
+  let sizeCategory = 'small'
+  if (sizeKB > 500) sizeCategory = 'large'
+  else if (sizeKB > 100) sizeCategory = 'medium'
+  
+  return { timeout, sizeKB, sizeCategory }
+}
 
 export async function enviarAPI(endpoint, payload, uuid, intento = 1) {
 
@@ -28,7 +63,10 @@ export async function enviarAPI(endpoint, payload, uuid, intento = 1) {
     return { simulated: true }
   }
 
-  logger.info(`📡 [API] Consumiendo endpoint=${endpoint} intento=${intento}`)
+  // Calcular timeout dinámico basado en tamaño del payload
+  const { timeout, sizeKB, sizeCategory } = calcularTimeoutDinamico(payload)
+
+  logger.info(`📡 [API] Consumiendo endpoint=${endpoint} intento=${intento} size=${sizeKB.toFixed(1)}KB timeout=${timeout}ms`)
 
   const stopTimer = apiLatency.startTimer()
   const start = Date.now()
@@ -41,7 +79,7 @@ export async function enviarAPI(endpoint, payload, uuid, intento = 1) {
         'X-API-Key': config.apiKey,
         'Content-Type': 'application/json'
       },
-      timeout: config.apiTimeout
+      timeout: timeout  // Timeout dinámico
     })
 
     const singleCallMs = Date.now() - singleCallStart
@@ -56,7 +94,7 @@ export async function enviarAPI(endpoint, payload, uuid, intento = 1) {
     apiStats.consecutiveTimeouts = 0
 
     logger.info(
-      `✅ [API] Respuesta recibida endpoint=${endpoint} status=${resp.status} tiempo=${singleCallMs}ms`
+      `✅ [API] Respuesta recibida endpoint=${endpoint} status=${resp.status} tiempo=${singleCallMs}ms size=${sizeKB.toFixed(1)}KB`
     )
 
     return resp
@@ -77,6 +115,11 @@ export async function enviarAPI(endpoint, payload, uuid, intento = 1) {
     if (isTimeout) {
       apiStats.timeouts++
       apiStats.consecutiveTimeouts++
+      apiStats.timeoutsBySize[sizeCategory]++
+      
+      logger.error(
+        `⏱️ [API] TIMEOUT uuid=${uuid} size=${sizeKB.toFixed(1)}KB timeout=${timeout}ms intento=${intento}`
+      )
     } else {
       apiStats.consecutiveTimeouts = 0
     }

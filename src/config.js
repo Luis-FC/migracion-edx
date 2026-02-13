@@ -29,6 +29,9 @@ export const config = {
   
   // Timeouts y reintentos
   apiTimeout: parseInt(process.env.API_TIMEOUT || '10000', 10),
+  apiTimeoutMin: parseInt(process.env.API_TIMEOUT_MIN || '5000', 10),
+  apiTimeoutMax: parseInt(process.env.API_TIMEOUT_MAX || '60000', 10),
+  apiTimeoutPerKB: parseInt(process.env.API_TIMEOUT_PER_KB || '50', 10),
   maxRetries: parseInt(process.env.MAX_RETRIES || '5', 10),
   circuitBreakerThreshold: parseInt(process.env.CIRCUIT_BREAKER_THRESHOLD || '10', 10),
   circuitBreakerTimeout: parseInt(process.env.CIRCUIT_BREAKER_TIMEOUT || '300000', 10),
