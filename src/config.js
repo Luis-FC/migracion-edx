@@ -50,7 +50,11 @@ export const config = {
   
   // Workers para lectura de archivos
   useFileWorkers: process.env.USE_FILE_WORKERS === 'true',
-  fileWorkerPoolSize: parseInt(process.env.FILE_WORKER_POOL_SIZE || '4', 10)
+  fileWorkerPoolSize: parseInt(process.env.FILE_WORKER_POOL_SIZE || '4', 10),
+  
+  // Pre-carga de archivos (lectura anticipada)
+  enablePrefetch: process.env.ENABLE_PREFETCH === 'true',
+  prefetchBatchSize: parseInt(process.env.PREFETCH_BATCH_SIZE || '50', 10)
 }
 
 // Valores calculados

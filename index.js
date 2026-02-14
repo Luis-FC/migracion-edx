@@ -5,10 +5,11 @@ import express from 'express'
 import { procesarDoc } from './src/processor.js'
 import { register } from './src/metrics.js'
 import { apiStats } from './src/api.js'
-import { fileReadStats } from './src/helper.js'
+import { fileReadStats, precargarArchivos } from './src/helper.js'
 import { config } from './src/config.js'
 import { cargarUuidsEnviados, registrarBulk as registrarBulkDB } from './src/db.js'
 import { mongoStats, trackDocumentSkipped, getMongoStats } from './src/stats.js'
+import { filePool } from './src/filePool.js'
 
 const limit = pLimit(config.concurrency)
 const RUN_ID = new Date()
@@ -104,11 +105,16 @@ setInterval(() => {
   `.trim())
 
   if (fileReadStats.count > 0) {
+    const poolStats = filePool.getStats()
+    const poolInfo = poolStats 
+      ? ` | Workers: ${poolStats.workersActive}/${poolStats.poolSize} activos`
+      : ''
+    
     console.info(`
 📁 ===== RESUMEN LECTURA DE ARCHIVOS =====
 📂 Total archivos leídos: ${fileReadStats.count.toLocaleString()}
 ⏱️ Latencia Lectura (ms): min=${fileReadStats.min.toFixed(0)} | avg=${fileAvg.toFixed(0)} | max=${fileReadStats.max.toFixed(0)}
-💾 Caché: ${fileReadStats.cacheHits.toLocaleString()} hits | ${fileReadStats.cacheMisses.toLocaleString()} misses | ${cacheHitRate}% hit rate
+💾 Caché: ${fileReadStats.cacheHits.toLocaleString()} hits | ${fileReadStats.cacheMisses.toLocaleString()} misses | ${cacheHitRate}% hit rate${poolInfo}
 🚀 Archivos/min: ${filesPerMin.toFixed(2)}
 ========================================
     `.trim())
@@ -242,6 +248,9 @@ const dateTo = new Date('2026-01-31T23:59:59Z')
 
 async function main() {
 
+  // Inicializar pool de workers para lectura de archivos
+  await filePool.init()
+
   const client = new MongoClient(config.mongoUri, {
     maxPoolSize: 50,
     minPoolSize: 10,
@@ -306,6 +315,7 @@ async function main() {
     })
 
     let tareas = []
+    let docsBatch = [] // Para pre-carga
 
     console.info(`📅 Rango activo: ${dateFrom.toISOString()} → ${dateTo.toISOString()}`)
 
@@ -318,6 +328,17 @@ async function main() {
           omittedStats[dbName].historial++
           trackDocumentSkipped()
           continue
+        }
+
+        // Agregar a batch para pre-carga
+        if (config.enablePrefetch) {
+          docsBatch.push(doc)
+          
+          // Pre-cargar archivos cuando tengamos suficientes docs
+          if (docsBatch.length >= config.prefetchBatchSize) {
+            precargarArchivos(docsBatch.slice(0, config.prefetchBatchSize)).catch(() => {})
+            docsBatch = docsBatch.slice(config.prefetchBatchSize)
+          }
         }
 
         tareas.push(
@@ -353,6 +374,9 @@ async function main() {
 
   if (buffer.length)
     await historyCol.bulkWrite(buffer, { ordered: false })
+
+  // Destruir pool de workers
+  await filePool.destroy()
 
   await client.close()
   console.log('🎉 MIGRACIÓN TERMINADA')

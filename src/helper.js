@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { config } from './config.js'
+import { filePool } from './filePool.js'
 
 export const fileReadStats = {
   min: Infinity,
@@ -12,7 +13,7 @@ export const fileReadStats = {
   cacheMisses: 0
 }
 
-// Cache simple LRU para archivos repetidos
+// Cache LRU optimizado con Map para O(1) lookups
 const fileCache = new Map()
 let cacheKeys = []
 
@@ -35,8 +36,22 @@ export function obtenerSourcePorTipo(sources, tipo) {
   return sources.find(s => s.type === tipo) || null
 }
 
-async function toBase64Async(ruta) {
+// Lectura optimizada con workers o fallback a fs.promises
+async function leerArchivoOptimizado(ruta) {
+  if (config.useFileWorkers) {
+    return filePool.readFile(ruta)
+  }
   return fs.promises.readFile(ruta, 'base64')
+}
+
+// Verificación rápida de existencia sin bloquear
+async function archivoExiste(ruta) {
+  try {
+    await fs.promises.access(ruta, fs.constants.R_OK)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function leerBase64Seguro(source) {
@@ -44,7 +59,7 @@ export async function leerBase64Seguro(source) {
 
   const ruta = path.join(source.filePath, source.fileName)
   
-  // Verificar caché primero
+  // Verificar caché primero (O(1))
   if (fileCache.has(ruta)) {
     fileReadStats.cacheHits++
     return fileCache.get(ruta)
@@ -54,9 +69,11 @@ export async function leerBase64Seguro(source) {
   const start = Date.now()
   
   try {
-    // Usar access en lugar de existsSync (async)
-    await fs.promises.access(ruta, fs.constants.R_OK)
-    const result = await toBase64Async(ruta)
+    // Verificar existencia y leer en paralelo si es posible
+    const existe = await archivoExiste(ruta)
+    if (!existe) return null
+    
+    const result = await leerArchivoOptimizado(ruta)
     
     const ms = Date.now() - start
     
@@ -74,15 +91,47 @@ export async function leerBase64Seguro(source) {
   }
 }
 
-// Función para leer múltiples archivos en paralelo
+// Lectura ultra-optimizada: XML y PDF en paralelo total
 export async function leerArchivosParalelo(sources) {
   const xmlSource = obtenerSourcePorTipo(sources, '001')
   const pdfSource = obtenerSourcePorTipo(sources, '002')
   
+  // Leer ambos archivos completamente en paralelo
   const [xmlBase64, pdfBase64] = await Promise.all([
     leerBase64Seguro(xmlSource),
     leerBase64Seguro(pdfSource)
   ])
   
   return { xmlBase64, pdfBase64 }
+}
+
+// Función para pre-cargar archivos en batch (lectura anticipada)
+export async function precargarArchivos(docsBatch) {
+  const promesas = []
+  
+  for (const doc of docsBatch) {
+    if (!doc.sources) continue
+    
+    const xmlSource = obtenerSourcePorTipo(doc.sources, '001')
+    const pdfSource = obtenerSourcePorTipo(doc.sources, '002')
+    
+    if (xmlSource) {
+      const ruta = path.join(xmlSource.filePath, xmlSource.fileName)
+      if (!fileCache.has(ruta)) {
+        promesas.push(leerBase64Seguro(xmlSource))
+      }
+    }
+    
+    if (pdfSource) {
+      const ruta = path.join(pdfSource.filePath, pdfSource.fileName)
+      if (!fileCache.has(ruta)) {
+        promesas.push(leerBase64Seguro(pdfSource))
+      }
+    }
+  }
+  
+  // Leer todos los archivos en paralelo masivo
+  if (promesas.length > 0) {
+    await Promise.allSettled(promesas)
+  }
 }
