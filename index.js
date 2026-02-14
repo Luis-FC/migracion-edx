@@ -146,6 +146,10 @@ setInterval(() => {
     const filePct = ((fileAvg * 2) / totalTimePerDoc * 100).toFixed(1)
     const apiPct = (apiAvg / totalTimePerDoc * 100).toFixed(1)
     
+    // Calcular capacidad TEÓRICA (si cada uno trabajara solo)
+    const fileTheoreticalCapacity = config.concurrency / ((fileAvg * 2) / 1000) * 60 // docs/min
+    const apiTheoreticalCapacity = config.concurrency / (apiAvg / 1000) * 60 // docs/min
+    
     // Calcular capacidad sobrante
     const fileCapacitySurplus = fileDocsPerMin - apiDocsPerMin
     const fileSurplusPct = ((fileCapacitySurplus / apiDocsPerMin) * 100).toFixed(0)
@@ -154,16 +158,24 @@ setInterval(() => {
 🔍 ===== ANÁLISIS DE CUELLO DE BOTELLA =====`)
     
     console.info(`
-📊 Tiempo por Documento:
+📊 Tiempo por Documento (Secuencial):
    Lectura archivos: ${(fileAvg * 2).toFixed(0)}ms (${filePct}% del tiempo total)
    Llamada al API: ${apiAvg.toFixed(0)}ms (${apiPct}% del tiempo total)
-   Total: ${totalTimePerDoc.toFixed(0)}ms`)
+   Total: ${totalTimePerDoc.toFixed(0)}ms
+   
+💡 Nota: Lectura y API son secuenciales, por eso los throughput
+   observados son similares (ambos dividen entre el mismo tiempo total)`)
     
     console.info(`
-📈 Capacidad de Procesamiento:
-   Lectura: ${fileDocsPerMin.toFixed(0)} docs/min
-   API: ${apiDocsPerMin.toFixed(0)} docs/min
-   Diferencia: ${fileCapacitySurplus > 0 ? '+' : ''}${fileCapacitySurplus.toFixed(0)} docs/min (${fileSurplusPct > 0 ? '+' : ''}${fileSurplusPct}%)`)
+📈 Throughput Observado (Tiempo de Reloj):
+   Lectura: ${fileDocsPerMin.toFixed(0)} docs/min (medido en ${elapsedMin.toFixed(1)} min)
+   API: ${apiDocsPerMin.toFixed(0)} docs/min (medido en ${elapsedMin.toFixed(1)} min)
+   Diferencia: ${fileCapacitySurplus > 0 ? '+' : ''}${fileCapacitySurplus.toFixed(0)} docs/min (${fileSurplusPct > 0 ? '+' : ''}${fileSurplusPct}%)
+   
+⚡ Capacidad Teórica (Si trabajaran solos con CONC=${config.concurrency}):
+   Lectura podría procesar: ${fileTheoreticalCapacity.toFixed(0)} docs/min
+   API podría procesar: ${apiTheoreticalCapacity.toFixed(0)} docs/min
+   Ratio: Lectura es ${(fileTheoreticalCapacity / apiTheoreticalCapacity).toFixed(1)}x más rápida`)
     
     if (fileDocsPerMin < apiDocsPerMin * 0.8) {
       console.warn(`
@@ -240,6 +252,8 @@ ${resumenLineas.join('\n')}
     const filePct = ((fileAvg * 2) / totalTimePerDoc * 100).toFixed(1)
     const apiPct = (apiAvg / totalTimePerDoc * 100).toFixed(1)
     const fileCapacitySurplus = fileDocsPerMin - docsPerMin
+    const fileTheoreticalCapacity = config.concurrency / ((fileAvg * 2) / 1000) * 60
+    const apiTheoreticalCapacity = config.concurrency / (apiAvg / 1000) * 60
     
     console.info(`
 ╔════════════════════════════════════════════════════════════════╗
@@ -249,20 +263,26 @@ ${resumenLineas.join('\n')}
 🎯 CUELLO DE BOTELLA IDENTIFICADO:
    ${apiAvg > fileAvg * 10 ? '🔴 API (NO LA LECTURA)' : '✅ Sistema Balanceado'}
 
-📈 EVIDENCIA:
-   • Lectura usa ${filePct}% del tiempo total
-   • API usa ${apiPct}% del tiempo total
+📈 EVIDENCIA (Porcentaje de Tiempo):
+   • Lectura usa ${filePct}% del tiempo por documento
+   • API usa ${apiPct}% del tiempo por documento
    • Lectura es ${(apiAvg / (fileAvg * 2)).toFixed(1)}x más rápida que el API
 
-⚡ CAPACIDAD DISPONIBLE:
-   • Lectura puede procesar: ${fileDocsPerMin.toFixed(0)} docs/min
-   • API está procesando: ${docsPerMin.toFixed(0)} docs/min
-   • Capacidad sobrante de lectura: ${fileCapacitySurplus.toFixed(0)} docs/min (${((fileCapacitySurplus / docsPerMin) * 100).toFixed(0)}%)
+⚡ CAPACIDAD TEÓRICA (Con CONCURRENCY=${config.concurrency}):
+   • Lectura podría procesar: ${fileTheoreticalCapacity.toFixed(0)} docs/min
+   • API podría procesar: ${apiTheoreticalCapacity.toFixed(0)} docs/min
+   • Ratio: Lectura ${(fileTheoreticalCapacity / apiTheoreticalCapacity).toFixed(1)}x más rápida
+
+📊 THROUGHPUT OBSERVADO (Tiempo Real):
+   • Lectura: ${fileDocsPerMin.toFixed(0)} docs/min
+   • API: ${docsPerMin.toFixed(0)} docs/min
+   • Nota: Son similares porque son secuenciales (Leer → API)
 
 ✅ CONCLUSIÓN:
    ${fileCapacitySurplus > 50 
-     ? `La lectura tiene ${fileCapacitySurplus.toFixed(0)} docs/min de capacidad sobrante.
-   NO es el cuello de botella. El API es el limitante.`
+     ? `La lectura usa solo ${filePct}% del tiempo total.
+   Si trabajara sola, podría procesar ${fileTheoreticalCapacity.toFixed(0)} docs/min.
+   NO es el cuello de botella. El API (${apiPct}% del tiempo) es el limitante.`
      : 'Sistema balanceado, ambos componentes optimizados.'}
 
 ════════════════════════════════════════════════════════════════
@@ -274,7 +294,6 @@ ${resumenLineas.join('\n')}
 
 /* ===== MAIN ===== */
 const rfcDBs = [
-  "AAI580414GA9",
   "ECO8703238B9", "VIT970211ES7", "MED011012TD4", "CIM520117TG0", "EOT631205877", "AIN7902166C7",
   "VAR201016HL6", "AME6402291W3", "AIP900419FI1", "CLM9407017W4", "OCA150224QK0", "EUR170922SC0",
   "GPM9510126V6", "VPM5507058M9", "EPM811006HH2", "SMC9002172M8", "BAX871207MN3", "PEG170907426",

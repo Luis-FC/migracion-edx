@@ -1,0 +1,184 @@
+═══════════════════════════════════════════════════════════════════════════════
+                    LOGS FINALES MEJORADOS - EJEMPLO
+═══════════════════════════════════════════════════════════════════════════════
+
+📊 ===== RESUMEN API (últimos 60.0 min) =====
+⏱️ Ultima actualización: Fri Feb 13 2026 22:44:18 GMT-0600 (GMT-06:00)
+📨 Total requests: 16,865
+⏱️ Latencia API TOTAL (con reintentos):
+   min=5ms | avg=3981ms | max=82305ms
+⏱️ Latencia API por LLAMADA (sin reintentos):
+   min=3ms | avg=3946ms | max=82303ms
+📞 Total llamadas individuales: 16,865
+📦 Tamaño promedio payload: 148.2KB
+📉 Timeouts: 269 (pequeños: 0, medianos: 269, grandes: 0)
+🚀 Docs/min: 281.08
+========================================
+
+📁 ===== RESUMEN LECTURA DE ARCHIVOS =====
+📂 Total archivos leídos: 33,272 (16,636 documentos)
+⏱️ Latencia Lectura (ms): min=0 | avg=39 | max=190
+💾 Caché: 0 hits | 33,272 misses | 0.0% hit rate | Workers: 6/8 activos
+🚀 Velocidad: 554.53 archivos/min (277.26 docs/min)
+⚡ Capacidad disponible: 157 docs/min sobrantes
+========================================
+
+🗄️ ===== RESUMEN MONGODB =====
+📄 Documentos leídos: 97,478
+⏭️ Documentos omitidos: 80,801
+📦 Cursor fetches: 0
+💾 Datos transferidos: 0.00 MB
+🚀 Docs/min: 1624.63
+========================================
+
+🔍 ===== ANÁLISIS DE CUELLO DE BOTELLA =====
+
+📊 Tiempo por Documento (Secuencial):
+   Lectura archivos: 78ms (1.9% del tiempo total)
+   Llamada al API: 3981ms (98.1% del tiempo total)
+   Total: 4059ms
+   
+💡 Nota: Lectura y API son secuenciales, por eso los throughput
+   observados son similares (ambos dividen entre el mismo tiempo total)
+
+📈 Throughput Observado (Tiempo de Reloj):
+   Lectura: 277 docs/min (medido en 60.0 min)
+   API: 281 docs/min (medido en 60.0 min)
+   Diferencia: +157 docs/min (+56%)
+   
+⚡ Capacidad Teórica (Si trabajaran solos con CONC=40):
+   Lectura podría procesar: 30,769 docs/min
+   API podría procesar: 603 docs/min
+   Ratio: Lectura es 51.0x más rápida
+
+✅ CUELLO DE BOTELLA: API (NO LA LECTURA)
+   La lectura es 56% MÁS RÁPIDA que el API
+   Lectura usa solo 1.9% del tiempo, API usa 98.1%
+   
+   💡 Recomendaciones:
+   1. Aumenta CONCURRENCY a 52 para compensar API lento
+   2. Contacta al equipo del API para optimizar (latencia actual: 3981ms)
+   3. La lectura está optimizada, NO requiere cambios
+========================================
+
+===== Totales x RFC =====
+AAI580414GA9  ███████████████░░░░░  77.1%  (59,177 / 76,777)  [pendientes: 17,600 | omitidos: 57,927]
+========================================
+
+╔════════════════════════════════════════════════════════════════╗
+║           📊 RESUMEN EJECUTIVO - ANÁLISIS DE RENDIMIENTO       ║
+╚════════════════════════════════════════════════════════════════╝
+
+🎯 CUELLO DE BOTELLA IDENTIFICADO:
+   🔴 API (NO LA LECTURA)
+
+📈 EVIDENCIA (Porcentaje de Tiempo):
+   • Lectura usa 1.9% del tiempo por documento
+   • API usa 98.1% del tiempo por documento
+   • Lectura es 51.0x más rápida que el API
+
+⚡ CAPACIDAD TEÓRICA (Con CONCURRENCY=40):
+   • Lectura podría procesar: 30,769 docs/min
+   • API podría procesar: 603 docs/min
+   • Ratio: Lectura 51.0x más rápida
+
+📊 THROUGHPUT OBSERVADO (Tiempo Real):
+   • Lectura: 277 docs/min
+   • API: 281 docs/min
+   • Nota: Son similares porque son secuenciales (Leer → API)
+
+✅ CONCLUSIÓN:
+   La lectura usa solo 1.9% del tiempo total.
+   Si trabajara sola, podría procesar 30,769 docs/min.
+   NO es el cuello de botella. El API (98.1% del tiempo) es el limitante.
+
+════════════════════════════════════════════════════════════════
+
+
+═══════════════════════════════════════════════════════════════════════════════
+                    PUNTOS CLAVE EXPLICADOS
+═══════════════════════════════════════════════════════════════════════════════
+
+1. ¿POR QUÉ THROUGHPUT OBSERVADO ES SIMILAR?
+   
+   Lectura: 277 docs/min
+   API: 281 docs/min
+   
+   → Porque ambos dividen entre el MISMO tiempo total (60 min)
+   → Son secuenciales: cada doc pasa por Leer → API
+   → PromedioLectura = docs / (TLectura + TApi)
+   → PromedioApi = docs / (TLectura + TApi)
+   
+   ✅ Esto NO significa que tengan la misma capacidad
+
+2. ¿CUÁL ES LA CAPACIDAD REAL?
+   
+   Capacidad Teórica (si trabajaran solos):
+   • Lectura: 30,769 docs/min
+   • API: 603 docs/min
+   
+   → Lectura es 51x más rápida
+   → Si eliminamos el API, la lectura podría procesar 30,769 docs/min
+   → Si eliminamos la lectura, el API solo podría procesar 603 docs/min
+   
+   ✅ La lectura tiene 51x más capacidad que el API
+
+3. ¿DÓNDE SE GASTA EL TIEMPO?
+   
+   Por cada documento:
+   • Lectura: 78ms (1.9% del tiempo)
+   • API: 3,981ms (98.1% del tiempo)
+   
+   → El 98% del tiempo se gasta esperando al API
+   → Solo el 2% del tiempo se gasta leyendo archivos
+   
+   ✅ El API consume casi todo el tiempo
+
+4. ¿QUÉ SIGNIFICA "CAPACIDAD DISPONIBLE: 157 docs/min"?
+   
+   → Es la diferencia entre throughput observado de lectura y API
+   → Lectura: 277 docs/min observado
+   → API: 281 docs/min observado
+   → Diferencia: -4 docs/min (lectura ligeramente más lenta en observado)
+   
+   ⚠️ PERO esto es engañoso porque:
+   → Capacidad teórica lectura: 30,769 docs/min
+   → Capacidad teórica API: 603 docs/min
+   → Diferencia real: 30,166 docs/min de capacidad sobrante
+   
+   ✅ La lectura tiene MUCHA más capacidad que el API
+
+
+═══════════════════════════════════════════════════════════════════════════════
+                    PARA DEMOSTRAR A STAKEHOLDERS
+═══════════════════════════════════════════════════════════════════════════════
+
+PREGUNTA: "¿Por qué la lectura y el API tienen throughput similar?"
+
+RESPUESTA:
+
+"Porque son secuenciales y ambos dividen entre el mismo tiempo total.
+
+Cada documento pasa por:
+1. Leer archivos (78ms)
+2. Enviar al API (3,981ms)
+
+En 60 minutos procesamos 16,865 documentos.
+
+Throughput observado:
+• Lectura: 16,865 / 60 = 281 docs/min
+• API: 16,865 / 60 = 281 docs/min
+
+Son similares porque usan el mismo denominador (60 minutos).
+
+PERO la lectura usa solo 1.9% del tiempo total, mientras el API usa 98.1%.
+
+Si la lectura trabajara sola, podría procesar 30,769 docs/min.
+Si el API trabajara solo, solo podría procesar 603 docs/min.
+
+La lectura es 51 veces más rápida que el API.
+
+CONCLUSIÓN: La lectura NO es el cuello de botella. El API es el limitante."
+
+
+═══════════════════════════════════════════════════════════════════════════════
