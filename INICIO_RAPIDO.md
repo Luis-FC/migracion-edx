@@ -8,6 +8,12 @@ Ya está todo configurado. Solo necesitas ejecutar el script.
 
 ### 1. Ejecutar 2 Instancias
 
+**En PowerShell:**
+```powershell
+.\start-2-instances.ps1
+```
+
+**En CMD:**
 ```bash
 start-2-instances.bat
 ```

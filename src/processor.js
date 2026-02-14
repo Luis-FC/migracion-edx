@@ -88,13 +88,17 @@ export async function procesarDoc(
 
   try {
 
-    await enviarAPI(EP_INVOICE, payload, doc.uuid)
+    const response = await enviarAPI(EP_INVOICE, payload, doc.uuid)
 
     docsSent.inc()
     failCount = 0
 
     estado.porRfc[dbOrigen].enviados++
     estado.global.enviados++
+
+    // Extraer job_id y status de la respuesta del API
+    const jobId = response?.data?.job_id || null
+    const jobStatus = response?.data?.status || null
 
     await registrarBulk(historyCol, {
       uuid: doc.uuid,
@@ -103,7 +107,11 @@ export async function procesarDoc(
       fechaTimbrado: doc.fechaTimbrado,
       xmlExiste: !!xmlBase64,
       pdfExiste: !!pdfBase64,
-      status: 'sent'
+      status: 'sent',
+      apiResponse: {
+        jobId,
+        jobStatus
+      }
     })
 
   } catch (err) {

@@ -41,7 +41,9 @@ async function leerArchivoOptimizado(ruta) {
   if (config.useFileWorkers) {
     return filePool.readFile(ruta)
   }
-  return fs.promises.readFile(ruta, 'base64')
+  // Leer como buffer binario y convertir a base64 para evitar problemas de encoding
+  const buffer = await fs.promises.readFile(ruta)
+  return buffer.toString('base64')
 }
 
 // Verificación rápida de existencia sin bloquear
