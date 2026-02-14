@@ -11,6 +11,16 @@ echo    Instancias: 2
 echo    CONCURRENCY por instancia: 20
 echo    Total requests simultáneos: 40
 echo.
+
+REM Cargar configuración
+if exist .env.horizontal-2-instances (
+    copy /Y .env.horizontal-2-instances .env >nul
+    echo ✅ Configuración cargada desde .env.horizontal-2-instances
+) else (
+    echo ⚠️  Usando .env existente
+)
+
+echo.
 echo 🚀 Iniciando instancias...
 echo.
 
