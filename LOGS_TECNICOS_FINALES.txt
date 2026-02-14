@@ -1,0 +1,66 @@
+═══════════════════════════════════════════════════════════════════════════════
+                    LOGS TÉCNICOS - EJEMPLO FINAL
+═══════════════════════════════════════════════════════════════════════════════
+
+📊 ===== RESUMEN API (últimos 60.0 min) =====
+⏱️ Ultima actualización: Fri Feb 13 2026 22:44:18 GMT-0600 (GMT-06:00)
+📨 Total requests: 16,865
+⏱️ Latencia API TOTAL (con reintentos):
+   min=5ms | avg=3981ms | max=82305ms
+⏱️ Latencia API por LLAMADA (sin reintentos):
+   min=3ms | avg=3946ms | max=82303ms
+📞 Total llamadas individuales: 16,865
+📦 Tamaño promedio payload: 148.2KB
+📉 Timeouts: 269 (pequeños: 0, medianos: 269, grandes: 0)
+🚀 Docs/min: 281.08
+========================================
+
+📁 ===== RESUMEN LECTURA DE ARCHIVOS =====
+📂 Total archivos leídos: 33,272 (16,636 documentos)
+⏱️ Latencia Lectura (ms): min=0 | avg=39 | max=190
+💾 Caché: 0 hits | 33,272 misses | 0.0% hit rate | Workers: 6/8 activos
+🚀 Velocidad: 554.53 archivos/min (277.26 docs/min)
+⚡ Capacidad disponible: 157 docs/min sobrantes
+========================================
+
+🗄️ ===== RESUMEN MONGODB =====
+📄 Documentos leídos: 97,478
+⏭️ Documentos omitidos: 80,801
+📦 Cursor fetches: 0
+💾 Datos transferidos: 0.00 MB
+🚀 Docs/min: 1624.63
+========================================
+
+🔍 ===== ANÁLISIS DE CUELLO DE BOTELLA =====
+
+📊 Tiempo por Documento (Secuencial):
+   Lectura: 78ms (1.9%)
+   API: 3981ms (98.1%)
+   Total: 4059ms
+   
+💡 Throughput observado similar porque ambos usan tiempo total transcurrido
+
+📈 Throughput Observado (Tiempo Real = 60.0 min):
+   Lectura: 277 docs/min
+   API: 281 docs/min
+   
+⚡ Capacidad Teórica (CONC=40, trabajando solos):
+   Lectura: 30,769 docs/min
+   API: 603 docs/min
+   Ratio: 51.0x
+
+✅ CUELLO DE BOTELLA: API
+   Lectura 1.9% del tiempo, API 98.1% del tiempo
+   Lectura 51.0x más rápida que API
+   
+   Acciones:
+   - Aumentar CONCURRENCY a 52
+   - Optimizar API (latencia actual: 3981ms)
+========================================
+
+===== Totales x RFC =====
+AAI580414GA9  ███████████████░░░░░  77.1%  (59,177 / 76,777)  [pendientes: 17,600 | omitidos: 57,927]
+========================================
+
+
+═══════════════════════════════════════════════════════════════════════════════
