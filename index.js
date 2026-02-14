@@ -244,6 +244,11 @@ ${resumenLineas.join('\n')}
 
 
 /* ===== MAIN ===== */
+
+// Soporte para múltiples instancias
+const instanceId = parseInt(process.env.INSTANCE_ID || '1', 10)
+const totalInstances = parseInt(process.env.TOTAL_INSTANCES || '1', 10)
+
 const rfcDBs = [
   "ECO8703238B9", "VIT970211ES7", "MED011012TD4", "CIM520117TG0", "EOT631205877", "AIN7902166C7",
   "VAR201016HL6", "AME6402291W3", "AIP900419FI1", "CLM9407017W4", "OCA150224QK0", "EUR170922SC0",
@@ -279,6 +284,20 @@ const rfcDBs = [
   "RVA940520PG8", "BRO831227U7A", "ORO830923NA6", "BCO011019285", "RPA581029F33", "GRP0007266W7",
   "SCE900724PR2", "RXA1412106Z6", "RXV141210KN1", "VTS1307126Y0"
 ]
+
+// Filtrar RFCs para esta instancia
+const myRFCs = totalInstances > 1
+  ? rfcDBs.filter((_, index) => index % totalInstances === (instanceId - 1))
+  : rfcDBs
+
+if (totalInstances > 1) {
+  console.log(`\n🔀 Modo Multi-Instancia:`)
+  console.log(`   Instancia: ${instanceId}/${totalInstances}`)
+  console.log(`   RFCs asignados: ${myRFCs.length}/${rfcDBs.length}`)
+  console.log(`   Total CONCURRENCY del sistema: ${config.concurrency * totalInstances}`)
+  console.log(``)
+}
+
 const dateFrom = new Date('2025-09-01T00:00:00Z')
 const dateTo = new Date('2026-01-31T23:59:59Z')
 
@@ -303,7 +322,7 @@ async function main() {
 
   const omittedStats = {}
 
-  for (const dbName of rfcDBs) {
+  for (const dbName of myRFCs) {
 
     omittedStats[dbName] = { historial: 0, otros: 0 }
 
