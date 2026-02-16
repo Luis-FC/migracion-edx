@@ -69,5 +69,5 @@ console.log(`   Cursor batch: ${config.cursorBatch}`)
 console.log(`   Bulk size: ${config.bulkSize}`)
 
 if (config.apiRateLimit > 0) {
-  console.log(`   ⏱️  Rate limit: ${config.apiRateLimit} requests/min`)
+  console.log(`   ⏱️  Rate limit: ${config.apiRateLimit} requests/segundo`)
 }

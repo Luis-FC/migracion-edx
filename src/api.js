@@ -4,9 +4,9 @@ import { logger } from './logger.js'
 import { config } from './config.js'
 import { RateLimiter } from './rateLimiter.js'
 
-// Rate limiter para controlar requests por minuto
+// Rate limiter para controlar requests por segundo
 const rateLimiter = config.apiRateLimit > 0 
-  ? new RateLimiter(config.apiRateLimit, 60000)
+  ? new RateLimiter(config.apiRateLimit, 1000) // 1000ms = 1 segundo
   : null
 
 // ======== STATS EN MEMORIA ========

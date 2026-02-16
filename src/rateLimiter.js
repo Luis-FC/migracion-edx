@@ -1,10 +1,10 @@
 /**
  * Rate Limiter para controlar requests al API
- * Implementa sliding window para límite de requests por minuto
+ * Implementa sliding window para límite de requests por segundo
  */
 
 export class RateLimiter {
-  constructor(maxRequests, windowMs = 60000) {
+  constructor(maxRequests, windowMs = 1000) {
     this.maxRequests = maxRequests
     this.windowMs = windowMs
     this.requests = []
@@ -22,7 +22,7 @@ export class RateLimiter {
       const waitTime = this.windowMs - (now - oldestRequest)
       
       if (waitTime > 0) {
-        console.log(`⏳ [RATE LIMIT] Esperando ${Math.ceil(waitTime / 1000)}s (${this.requests.length}/${this.maxRequests} requests en ventana)`)
+        console.log(`⏳ [RATE LIMIT] Esperando ${waitTime}ms (${this.requests.length}/${this.maxRequests} requests en ventana de ${this.windowMs}ms)`)
         await this.sleep(waitTime)
         return this.acquire() // Reintentar después de esperar
       }
