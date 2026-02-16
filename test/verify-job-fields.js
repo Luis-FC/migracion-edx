@@ -46,6 +46,20 @@ async function verificarCampos() {
       console.log(`   Status: ${doc.status}`)
       console.log(`   Job ID: ${doc.apiResponse?.jobId || '❌ NO PRESENTE'}`)
       console.log(`   Job Status: ${doc.apiResponse?.jobStatus || '❌ NO PRESENTE'}`)
+      
+      // Verificar payload enviado
+      if (doc.payloadSent) {
+        console.log(`   Payload Enviado:`)
+        console.log(`     Entry Point: ${doc.payloadSent.entry_point}`)
+        console.log(`     Documentos: ${doc.payloadSent.documents?.length || 0}`)
+        
+        doc.payloadSent.documents?.forEach((d, idx) => {
+          console.log(`       ${idx + 1}. Tipo: ${d.document_type} | Length: ${d.data_length} | Preview: ${d.data_preview?.substring(0, 30)}...`)
+        })
+      } else {
+        console.log(`   Payload: ❌ NO PRESENTE`)
+      }
+      
       console.log(`   Fecha: ${doc.fecha}`)
       console.log('')
       

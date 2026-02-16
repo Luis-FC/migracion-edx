@@ -81,24 +81,62 @@ export async function procesarDoc(
   }
 
   if (xmlBase64) {
-    // Log temporal para verificar
-    const xmlPreview = xmlBase64.substring(0, 50)
-    const xmlDecoded = Buffer.from(xmlBase64, 'base64').toString('utf8', 0, 100)
-    logger.info(`🔍 [DEBUG] XML Base64 length=${xmlBase64.length} preview=${xmlPreview}`)
-    logger.info(`🔍 [DEBUG] XML Decoded preview=${xmlDecoded}`)
-    
     payload.documents.push({ document_type: 'xml', document_data: xmlBase64 })
   }
 
   if (pdfBase64) {
-    // Log temporal para verificar
-    const pdfPreview = pdfBase64.substring(0, 50)
-    const pdfDecoded = Buffer.from(pdfBase64, 'base64').toString('utf8', 0, 20)
-    logger.info(`🔍 [DEBUG] PDF Base64 length=${pdfBase64.length} preview=${pdfPreview}`)
-    logger.info(`🔍 [DEBUG] PDF Decoded preview=${pdfDecoded}`)
-    
     payload.documents.push({ document_type: 'pdf', document_data: pdfBase64 })
   }
+
+  // Validar que document_type y contenido coincidan
+  let validationError = null
+  
+  for (const doc of payload.documents) {
+    const decoded = Buffer.from(doc.document_data, 'base64').toString('utf8', 0, 100)
+    
+    if (doc.document_type === 'xml') {
+      if (!decoded.includes('<?xml') && !decoded.includes('<cfdi:')) {
+        validationError = `document_type='xml' pero contenido NO es XML. Preview: ${decoded.substring(0, 50)}`
+        logger.error(`❌ [VALIDACIÓN] ${validationError}`)
+        break
+      }
+    } else if (doc.document_type === 'pdf') {
+      if (!decoded.includes('%PDF')) {
+        validationError = `document_type='pdf' pero contenido NO es PDF. Preview: ${decoded.substring(0, 50)}`
+        logger.error(`❌ [VALIDACIÓN] ${validationError}`)
+        break
+      }
+    }
+  }
+  
+  // Si hay error de validación, registrar y salir
+  if (validationError) {
+    docsFailed.inc()
+    docsProcessed.inc()
+    docsInProgress.dec()
+
+    estado.porRfc[dbOrigen].fallidos++
+    estado.global.fallidos++
+    estado.porRfc[dbOrigen].restantes--
+    estado.global.restantes--
+
+    await registrarBulk(historyCol, {
+      uuid: doc.uuid,
+      dbOrigen,
+      fechaEmision: doc.fechaEmision,
+      fechaTimbrado: doc.fechaTimbrado,
+      xmlExiste: !!xmlBase64,
+      pdfExiste: !!pdfBase64,
+      status: 'failed',
+      error: {
+        errorId: 2,
+        mensaje: `Validación de payload fallida: ${validationError}`
+      }
+    })
+    return
+  }
+  
+  logger.info(`✅ [VALIDACIÓN] Payload validado: ${payload.documents.length} documentos correctos`)
 
   try {
 
@@ -114,6 +152,16 @@ export async function procesarDoc(
     const jobId = response?.data?.job_id || null
     const jobStatus = response?.data?.status || null
 
+    // Crear resumen del payload (sin los datos base64 completos para no saturar la BD)
+    const payloadSummary = {
+      entry_point: payload.entry_point,
+      documents: payload.documents.map(d => ({
+        document_type: d.document_type,
+        data_length: d.document_data.length,
+        data_preview: d.document_data.substring(0, 50)
+      }))
+    }
+
     await registrarBulk(historyCol, {
       uuid: doc.uuid,
       dbOrigen,
@@ -125,7 +173,8 @@ export async function procesarDoc(
       apiResponse: {
         jobId,
         jobStatus
-      }
+      },
+      payloadSent: payloadSummary
     })
 
   } catch (err) {

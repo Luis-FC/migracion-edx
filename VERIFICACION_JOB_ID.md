@@ -2,34 +2,59 @@
 
 ## Cambios Implementados
 
-Se modificó `src/processor.js` para extraer y guardar los campos `job_id` y `status` que devuelve el API:
+Se modificó `src/processor.js` para:
+
+1. **Validar que document_type y contenido coincidan** antes de enviar al API
+2. **Extraer y guardar** los campos `job_id` y `status` que devuelve el API
+3. **Guardar un resumen del payload** enviado al API
 
 ```javascript
-// Extraer job_id y status de la respuesta del API
-const jobId = response?.data?.job_id || null
-const jobStatus = response?.data?.status || null
+// Validación antes de enviar
+for (const doc of payload.documents) {
+  const decoded = Buffer.from(doc.document_data, 'base64').toString('utf8', 0, 100)
+  
+  if (doc.document_type === 'xml') {
+    if (!decoded.includes('<?xml') && !decoded.includes('<cfdi:')) {
+      throw new Error('Validación fallida: XML no contiene marcadores XML válidos')
+    }
+  } else if (doc.document_type === 'pdf') {
+    if (!decoded.includes('%PDF')) {
+      throw new Error('Validación fallida: PDF no contiene marcador %PDF')
+    }
+  }
+}
 
+// Guardar en history
 await registrarBulk(historyCol, {
   uuid: doc.uuid,
   dbOrigen,
-  fechaEmision: doc.fechaEmision,
-  fechaTimbrado: doc.fechaTimbrado,
-  xmlExiste: !!xmlBase64,
-  pdfExiste: !!pdfBase64,
-  status: 'sent',
-  apiResponse: {      // ← NUEVO
-    jobId,            // ← NUEVO
-    jobStatus         // ← NUEVO
+  // ... otros campos
+  apiResponse: {      // ← Respuesta del API
+    jobId,
+    jobStatus
+  },
+  payloadSent: {      // ← Resumen del payload enviado
+    entry_point: 'emision',
+    documents: [
+      {
+        document_type: 'xml',
+        data_length: 12345,
+        data_preview: 'PD94bWwgdmVyc2lvbj0iMS4wIi...'
+      }
+    ]
   }
 })
 ```
 
 ## Logs Agregados
 
-Se agregaron logs para confirmar que los valores se están extrayendo:
+Se agregaron logs para confirmar la validación del payload:
 
-- ✅ Si hay job_id: `📋 [API] job_id=019c5c80-0bfc-75ef-82ea-f907d75f2d03 status=processing`
-- ⚠️  Si NO hay job_id: `⚠️  [API] Respuesta sin job_id. Response data: {...}`
+- ✅ Si la validación pasa: `✅ [VALIDACIÓN] Payload validado: 2 documentos correctos`
+- ❌ Si XML no es válido: `❌ [VALIDACIÓN] document_type='xml' pero contenido NO es XML`
+- ❌ Si PDF no es válido: `❌ [VALIDACIÓN] document_type='pdf' pero contenido NO es PDF`
+
+Si hay un error de validación, el documento NO se enviará al API y se marcará como fallido.
 
 ## Cómo Verificar
 
@@ -77,6 +102,21 @@ Deberías ver documentos como:
     "jobId": "019c5c80-0bfc-75ef-82ea-f907d75f2d03",
     "jobStatus": "processing"
   },
+  "payloadSent": {
+    "entry_point": "emision",
+    "documents": [
+      {
+        "document_type": "xml",
+        "data_length": 12345,
+        "data_preview": "PD94bWwgdmVyc2lvbj0iMS4wIi..."
+      },
+      {
+        "document_type": "pdf",
+        "data_length": 54321,
+        "data_preview": "JVBERi0xLjQKJeLjz9MKMyAwIG9i..."
+      }
+    ]
+  },
   "fecha": ISODate("2026-02-14T...")
 }
 ```
@@ -104,10 +144,13 @@ const jobId = response?.result?.job_id || null
 
 ## Ventajas de la Estructura Actual
 
-Los datos del API están agrupados en `apiResponse`, lo que permite:
-- Mantener organizados todos los campos relacionados con la respuesta del API
-- Agregar fácilmente más campos en el futuro sin contaminar el nivel raíz del documento
-- Consultas más claras: `db.api_upload_history.find({ "apiResponse.jobId": "..." })`
+Los datos del API están agrupados en `apiResponse` y el payload enviado en `payloadSent`, lo que permite:
+- **Validación automática**: Verifica que XML sea XML y PDF sea PDF antes de enviar
+- **Trazabilidad completa**: Sabes exactamente qué se envió al API
+- **Debugging fácil**: Si hay un error, puedes ver el payload exacto que se envió
+- **Mantener organizados** todos los campos relacionados con la comunicación del API
+- **Consultas más claras**: `db.api_upload_history.find({ "apiResponse.jobId": "..." })`
+- **Sin saturar la BD**: Solo se guarda un resumen del payload (longitud y preview), no los datos completos
 
 ## Próximos Pasos
 
