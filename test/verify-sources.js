@@ -60,7 +60,11 @@ async function verificarSources() {
         totalDocs++
         let tieneProblema = false
         
-        const xmlSource = doc.sources.find(s => s.type === '001')
+        // Intentar obtener XML: primero '001', si no existe intentar '000'
+        let xmlSource = doc.sources.find(s => s.type === '001')
+        if (!xmlSource) {
+          xmlSource = doc.sources.find(s => s.type === '000')
+        }
         const pdfSource = doc.sources.find(s => s.type === '002')
         
         // Verificar XML
@@ -127,7 +131,7 @@ async function verificarSources() {
         
         // Verificar tipos en sources
         for (const source of doc.sources) {
-          if (source.type !== '001' && source.type !== '002') {
+          if (source.type !== '000' && source.type !== '001' && source.type !== '002') {
             console.log(`   ⚠️  UUID ${doc.uuid}: Tipo desconocido '${source.type}'`)
             problemasDetallados.tipoIncorrecto++
             tieneProblema = true

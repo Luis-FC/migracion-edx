@@ -109,7 +109,9 @@ Cuando un documento falla, se guarda con:
 **Acción**: 
 1. Revisar el preview en el mensaje de error
 2. Verificar que el archivo en disco sea del tipo correcto
-3. Verificar que los `sources` en MongoDB tengan el `type` correcto ('001' para XML, '002' para PDF)
+3. Verificar que los `sources` en MongoDB tengan el `type` correcto:
+   - `'000'` o `'001'` para XML (se intenta '001' primero, luego '000' como fallback)
+   - `'002'` para PDF
 
 ---
 

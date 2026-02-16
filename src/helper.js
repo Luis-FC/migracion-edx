@@ -95,7 +95,12 @@ export async function leerBase64Seguro(source) {
 
 // Lectura ultra-optimizada: XML y PDF en paralelo total
 export async function leerArchivosParalelo(sources) {
-  const xmlSource = obtenerSourcePorTipo(sources, '001')
+  // Intentar obtener XML: primero '001', si no existe intentar '000'
+  let xmlSource = obtenerSourcePorTipo(sources, '001')
+  if (!xmlSource) {
+    xmlSource = obtenerSourcePorTipo(sources, '000')
+  }
+  
   const pdfSource = obtenerSourcePorTipo(sources, '002')
   
   // Leer ambos archivos completamente en paralelo
@@ -114,7 +119,11 @@ export async function precargarArchivos(docsBatch) {
   for (const doc of docsBatch) {
     if (!doc.sources) continue
     
-    const xmlSource = obtenerSourcePorTipo(doc.sources, '001')
+    // Intentar obtener XML: primero '001', si no existe intentar '000'
+    let xmlSource = obtenerSourcePorTipo(doc.sources, '001')
+    if (!xmlSource) {
+      xmlSource = obtenerSourcePorTipo(doc.sources, '000')
+    }
     const pdfSource = obtenerSourcePorTipo(doc.sources, '002')
     
     if (xmlSource) {

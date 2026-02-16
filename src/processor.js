@@ -51,17 +51,20 @@ export async function procesarDoc(
   
   // Log detallado para debugging
   if (xmlBase64 || pdfBase64) {
-    const xmlSource = obtenerSourcePorTipo(doc.sources, '001')
+    let xmlSource = obtenerSourcePorTipo(doc.sources, '001')
+    if (!xmlSource) {
+      xmlSource = obtenerSourcePorTipo(doc.sources, '000')
+    }
     const pdfSource = obtenerSourcePorTipo(doc.sources, '002')
     
     logger.info(`📂 [LECTURA] uuid=${doc.uuid}`)
     if (xmlSource) {
       const xmlPath = path.join(xmlSource.filePath, xmlSource.fileName)
-      logger.info(`   XML: ${xmlPath} | length=${xmlBase64?.length || 0}`)
+      logger.info(`   XML (tipo ${xmlSource.type}): ${xmlPath} | length=${xmlBase64?.length || 0}`)
     }
     if (pdfSource) {
       const pdfPath = path.join(pdfSource.filePath, pdfSource.fileName)
-      logger.info(`   PDF: ${pdfPath} | length=${pdfBase64?.length || 0}`)
+      logger.info(`   PDF (tipo ${pdfSource.type}): ${pdfPath} | length=${pdfBase64?.length || 0}`)
     }
   }
   
