@@ -80,11 +80,25 @@ export async function procesarDoc(
     documents: []
   }
 
-  if (xmlBase64)
+  if (xmlBase64) {
+    // Log temporal para verificar
+    const xmlPreview = xmlBase64.substring(0, 50)
+    const xmlDecoded = Buffer.from(xmlBase64, 'base64').toString('utf8', 0, 100)
+    logger.info(`🔍 [DEBUG] XML Base64 length=${xmlBase64.length} preview=${xmlPreview}`)
+    logger.info(`🔍 [DEBUG] XML Decoded preview=${xmlDecoded}`)
+    
     payload.documents.push({ document_type: 'xml', document_data: xmlBase64 })
+  }
 
-  if (pdfBase64)
+  if (pdfBase64) {
+    // Log temporal para verificar
+    const pdfPreview = pdfBase64.substring(0, 50)
+    const pdfDecoded = Buffer.from(pdfBase64, 'base64').toString('utf8', 0, 20)
+    logger.info(`🔍 [DEBUG] PDF Base64 length=${pdfBase64.length} preview=${pdfPreview}`)
+    logger.info(`🔍 [DEBUG] PDF Decoded preview=${pdfDecoded}`)
+    
     payload.documents.push({ document_type: 'pdf', document_data: pdfBase64 })
+  }
 
   try {
 
