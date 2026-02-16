@@ -11,6 +11,7 @@ import { enviarAPI } from './api.js'
 import { obtenerSourcePorTipo, leerBase64Seguro, leerArchivosParalelo } from './helper.js'
 import { config } from './config.js'
 import { logger } from './logger.js'
+import path from 'path'
 
 const EP_INVOICE = 'invoice'
 
@@ -47,6 +48,22 @@ export async function procesarDoc(
   
   // Leer XML y PDF en paralelo
   const { xmlBase64, pdfBase64 } = await leerArchivosParalelo(doc.sources)
+  
+  // Log detallado para debugging
+  if (xmlBase64 || pdfBase64) {
+    const xmlSource = obtenerSourcePorTipo(doc.sources, '001')
+    const pdfSource = obtenerSourcePorTipo(doc.sources, '002')
+    
+    logger.info(`📂 [LECTURA] uuid=${doc.uuid}`)
+    if (xmlSource) {
+      const xmlPath = path.join(xmlSource.filePath, xmlSource.fileName)
+      logger.info(`   XML: ${xmlPath} | length=${xmlBase64?.length || 0}`)
+    }
+    if (pdfSource) {
+      const pdfPath = path.join(pdfSource.filePath, pdfSource.fileName)
+      logger.info(`   PDF: ${pdfPath} | length=${pdfBase64?.length || 0}`)
+    }
+  }
   
   const fileReadTime = Date.now() - fileReadStart
   fileReadLatency.observe(fileReadTime)
