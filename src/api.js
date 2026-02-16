@@ -2,6 +2,12 @@ import axios from 'axios'
 import { apiLatency, apiCallLatency } from './metrics.js'
 import { logger } from './logger.js'
 import { config } from './config.js'
+import { RateLimiter } from './rateLimiter.js'
+
+// Rate limiter para controlar requests por minuto
+const rateLimiter = config.apiRateLimit > 0 
+  ? new RateLimiter(config.apiRateLimit, 60000)
+  : null
 
 // ======== STATS EN MEMORIA ========
 export const apiStats = {
@@ -61,6 +67,11 @@ export async function enviarAPI(endpoint, payload, uuid, intento = 1) {
   if (config.dryRun) {
     logger.info(`🧪 [API] DRY_RUN activo endpoint=${endpoint}`)
     return { simulated: true }
+  }
+
+  // Aplicar rate limiting si está configurado
+  if (rateLimiter) {
+    await rateLimiter.acquire()
   }
 
   // Calcular timeout dinámico basado en tamaño del payload

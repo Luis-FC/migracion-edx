@@ -32,6 +32,7 @@ export const config = {
   apiTimeoutMin: parseInt(process.env.API_TIMEOUT_MIN || '5000', 10),
   apiTimeoutMax: parseInt(process.env.API_TIMEOUT_MAX || '60000', 10),
   apiTimeoutPerKB: parseInt(process.env.API_TIMEOUT_PER_KB || '50', 10),
+  apiRateLimit: parseInt(process.env.API_RATE_LIMIT || '0', 10), // 0 = sin límite
   maxRetries: parseInt(process.env.MAX_RETRIES || '5', 10),
   circuitBreakerThreshold: parseInt(process.env.CIRCUIT_BREAKER_THRESHOLD || '10', 10),
   circuitBreakerTimeout: parseInt(process.env.CIRCUIT_BREAKER_TIMEOUT || '300000', 10),
@@ -66,3 +67,7 @@ console.log(`   Concurrencia: ${config.concurrency}`)
 console.log(`   Batch size: ${config.batchSize}`)
 console.log(`   Cursor batch: ${config.cursorBatch}`)
 console.log(`   Bulk size: ${config.bulkSize}`)
+
+if (config.apiRateLimit > 0) {
+  console.log(`   ⏱️  Rate limit: ${config.apiRateLimit} requests/min`)
+}

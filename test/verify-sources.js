@@ -47,7 +47,7 @@ async function verificarSources() {
     }
     
     for (const rfcDB of rfcDBs.slice(0, 5)) { // Solo primeras 5 bases para no tardar mucho
-      const col = client.db(rfcDB.name).collection('invoices')
+      const col = client.db(rfcDB.name).collection('data')
       
       // Tomar muestra de 50 documentos
       const docs = await col.find({ 
