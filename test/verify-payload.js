@@ -23,16 +23,16 @@ async function verificarPayload() {
     
     // Obtener un documento de ejemplo de la primera base
     const rfcDBs = await client.db().admin().listDatabases()
-    const firstRFC = rfcDBs.databases.find(db => db.name.match(/^[A-Z0-9]{12,13}$/))
+    const firstRFC = "GID980420814"
     
     if (!firstRFC) {
       console.log('⚠️  No se encontraron bases de datos de RFC')
       return
     }
     
-    console.log(`\n📊 Usando base de datos: ${firstRFC.name}`)
+    console.log(`\n📊 Usando base de datos: ${firstRFC}`)
     
-    const col = client.db(firstRFC.name).collection('invoices')
+    const col = client.db(firstRFC).collection('data')
     const doc = await col.findOne({ 
       sources: { $exists: true, $ne: [] }
     })
