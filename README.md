@@ -20,18 +20,13 @@ npm install
 
 ### 2. Configurar variables de entorno
 
-Copia uno de los archivos de configuración preestablecidos:
+Copia el archivo de ejemplo y configura tus variables:
 
 ```bash
-# Para una sola instancia con ultra-lectura optimizada
-copy .env.ultra-lectura .env
-
-# Para 2 instancias en paralelo
-copy .env.horizontal-2-instances .env
-
-# Para 6 instancias en paralelo
-copy .env.horizontal-6-instances .env
+copy .env.example .env
 ```
+
+Luego edita el archivo `.env` con tus credenciales y configuración.
 
 ### 3. Ejecutar
 
@@ -52,24 +47,20 @@ node index.js
 .\start-6-instances.ps1
 ```
 
-## Configuraciones Disponibles
+## Configuración
 
-### `.env.ultra-lectura`
-Configuración optimizada para una sola instancia:
-- Concurrencia: 40
+### Configuración básica (una instancia)
+- Concurrencia: 30-40
 - Pool de workers: 8
 - Cache: 5000 archivos
 - Throughput esperado: ~280-350 docs/min
 
-### `.env.horizontal-2-instances`
-Para ejecutar 2 instancias en paralelo:
-- Concurrencia por instancia: 30
-- Throughput esperado: ~400-500 docs/min
-
-### `.env.horizontal-6-instances`
-Para ejecutar 6 instancias en paralelo:
-- Concurrencia por instancia: 20
-- Throughput esperado: ~700-900 docs/min
+### Configuración para múltiples instancias
+Para ejecutar múltiples instancias en paralelo, configura:
+- `INSTANCE_ID`: ID único de la instancia (1, 2, 3, etc.)
+- `TOTAL_INSTANCES`: Total de instancias ejecutándose
+- `CONCURRENCY`: 20-30 por instancia
+- Throughput esperado: ~120-150 docs/min por instancia
 
 ## Estructura del Proyecto
 
@@ -91,13 +82,9 @@ Para ejecutar 6 instancias en paralelo:
 └── start-*.ps1/bat      # Scripts para múltiples instancias
 ```
 
-## Documentación
+## Documentación Adicional
 
-- [INICIO_RAPIDO.md](INICIO_RAPIDO.md) - Guía de inicio rápido
-- [ESCALAMIENTO_HORIZONTAL.md](ESCALAMIENTO_HORIZONTAL.md) - Cómo escalar horizontalmente
-- [GUIA_ESCALAMIENTO.md](GUIA_ESCALAMIENTO.md) - Guía detallada de escalamiento
-- [OPTIMIZACION_ULTRA_LECTURA.md](OPTIMIZACION_ULTRA_LECTURA.md) - Detalles de optimización de lectura
-- [VERIFICACION_JOB_ID.md](VERIFICACION_JOB_ID.md) - Verificar job_id del API
+Para más información sobre características específicas, consulta los scripts de prueba en la carpeta `test/`.
 
 ## Métricas y Monitoreo
 
@@ -123,12 +110,26 @@ Los logs muestran en tiempo real:
 - Progreso por RFC
 - Identificación del cuello de botella
 
-## Verificar job_id en MongoDB
+## Scripts de Utilidad
 
-Después de procesar documentos, verifica que se guardaron correctamente:
-
+### Verificar job_id en MongoDB
 ```bash
 node test/verify-job-fields.js
+```
+
+### Analizar errores de validación
+```bash
+node test/analyze-validation-errors.js --sample=10
+```
+
+### Verificar duplicados en history
+```bash
+node test/check-history-duplicates.js
+```
+
+### Buscar duplicados en sources
+```bash
+node test/find-duplicates.js
 ```
 
 ## Variables de Entorno Principales
