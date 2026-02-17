@@ -111,19 +111,26 @@ export async function procesarDoc(
   // Validar que document_type y contenido coincidan
   let validationError = null
   
-  for (const doc of payload.documents) {
-    const decoded = Buffer.from(doc.document_data, 'base64').toString('utf8', 0, 100)
+  for (const docPayload of payload.documents) {
+    const decoded = Buffer.from(docPayload.document_data, 'base64').toString('utf8', 0, 200)
     
-    if (doc.document_type === 'xml') {
-      if (!decoded.includes('<?xml') && !decoded.includes('<cfdi:')) {
-        validationError = `document_type='xml' pero contenido NO es XML. Preview: ${decoded.substring(0, 50)}`
-        logger.error(`❌ [VALIDACIÓN] ${validationError}`)
+    if (docPayload.document_type === 'xml') {
+      // Validación más flexible para XML
+      const isXML = 
+        decoded.includes('<?xml') || 
+        decoded.includes('<cfdi:') ||
+        decoded.includes('<Comprobante') ||
+        decoded.trim().startsWith('<')
+      
+      if (!isXML) {
+        validationError = `document_type='xml' pero contenido NO es XML. Preview: ${decoded.substring(0, 100)}`
+        logger.error(`❌ [VALIDACIÓN] UUID=${doc.uuid} ${validationError}`)
         break
       }
-    } else if (doc.document_type === 'pdf') {
+    } else if (docPayload.document_type === 'pdf') {
       if (!decoded.includes('%PDF')) {
-        validationError = `document_type='pdf' pero contenido NO es PDF. Preview: ${decoded.substring(0, 50)}`
-        logger.error(`❌ [VALIDACIÓN] ${validationError}`)
+        validationError = `document_type='pdf' pero contenido NO es PDF. Preview: ${decoded.substring(0, 100)}`
+        logger.error(`❌ [VALIDACIÓN] UUID=${doc.uuid} ${validationError}`)
         break
       }
     }
