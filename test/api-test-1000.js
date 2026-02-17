@@ -62,17 +62,6 @@ async function testAPI() {
     
     // Buscar documentos con archivos
     console.log(`\n🔍 Buscando documentos con archivos en ${selectedRFC}...`)
-    const docs = await col.find({
-      fechaTimbrado: { $gte: dateFrom, $lte: dateTo },
-      sources: { $exists: true, $ne: [] }
-    }).limit(MAX_REQUESTS * 2).toArray() // Traer más por si hay duplicados
-    
-    if (docs.length === 0) {
-      console.log('❌ No se encontraron documentos con archivos')
-      return
-    }
-    
-    console.log(`✅ Encontrados ${docs.length} documentos`)
     
     // Cargar UUIDs ya enviados desde history
     console.log(`📋 Cargando UUIDs ya procesados desde history...`)
@@ -84,8 +73,7 @@ async function testAPI() {
     const cursor = historyCol.find(
       {
         dbOrigen: selectedRFC,
-        fechaTimbrado: { $gte: dateFrom, $lte: dateTo },
-        $or: [{ status: "sent" }, { "error.errorId": 1 }]
+        fechaTimbrado: { $gte: dateFrom, $lte: dateTo }
       },
       { projection: { uuid: 1 } }
     )
@@ -96,18 +84,50 @@ async function testAPI() {
     
     console.log(`✅ Encontrados ${enviadosSet.size} documentos ya procesados (se omitirán)`)
     
-    // Filtrar documentos no procesados
-    const docsToProcess = docs.filter(doc => !enviadosSet.has(doc.uuid)).slice(0, MAX_REQUESTS)
+    // Buscar documentos hasta completar 1000 exitosos
+    console.log(`\n🔍 Buscando documentos no procesados...`)
+    const docsToProcess = []
+    let skip = 0
+    const batchSize = 500
     
-    if (docsToProcess.length === 0) {
+    while (docsToProcess.length < MAX_REQUESTS) {
+      const batch = await col.find({
+        fechaTimbrado: { $gte: dateFrom, $lte: dateTo },
+        sources: { $exists: true, $ne: [] }
+      })
+      .skip(skip)
+      .limit(batchSize)
+      .toArray()
+      
+      if (batch.length === 0) {
+        console.log(`⚠️  No hay más documentos disponibles. Solo se encontraron ${docsToProcess.length} documentos no procesados.`)
+        break
+      }
+      
+      // Filtrar los que no están en history
+      const nuevos = batch.filter(doc => !enviadosSet.has(doc.uuid))
+      docsToProcess.push(...nuevos)
+      
+      skip += batchSize
+      
+      if (docsToProcess.length >= MAX_REQUESTS) {
+        break
+      }
+    }
+    
+    // Tomar exactamente MAX_REQUESTS
+    const finalDocs = docsToProcess.slice(0, MAX_REQUESTS)
+    
+    if (finalDocs.length === 0) {
       console.log('⚠️  Todos los documentos ya fueron procesados')
       return
     }
     
-    console.log(`\n🚀 Iniciando prueba con ${docsToProcess.length} requests...`)
+    console.log(`✅ Encontrados ${finalDocs.length} documentos no procesados`)
+    console.log(`\n🚀 Iniciando prueba con ${finalDocs.length} requests...`)
     console.log(`   Concurrencia: ${CONCURRENCY}`)
     console.log(`   RFC: ${selectedRFC}`)
-    console.log(`   Omitidos: ${enviadosSet.size}`)
+    console.log(`   Ya procesados (omitidos): ${enviadosSet.size}`)
     console.log(``)
     
     const limit = pLimit(CONCURRENCY)
@@ -120,7 +140,7 @@ async function testAPI() {
       startTime: Date.now()
     }
     
-    const tareas = docsToProcess.map((doc, index) => 
+    const tareas = finalDocs.map((doc, index) => 
       limit(async () => {
         try {
           // Leer archivos
