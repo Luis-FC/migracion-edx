@@ -268,8 +268,6 @@ async function main() {
     socketTimeoutMS: 300000, // 5 minutos
     serverSelectionTimeoutMS: 30000, // 30 segundos
     heartbeatFrequencyMS: 10000, // 10 segundos
-    keepAlive: true,
-    keepAliveInitialDelay: 30000, // 30 segundos
     retryWrites: true,
     retryReads: true
   })
