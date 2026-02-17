@@ -12,6 +12,7 @@ import pLimit from 'p-limit'
 import { enviarAPI } from '../src/api.js'
 import { leerArchivosParalelo } from '../src/helper.js'
 import { filePool } from '../src/filePool.js'
+import { registrarBulk } from '../src/db.js'
 
 dotenv.config()
 
@@ -19,9 +20,14 @@ const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017'
 const EXCLUDED_RFCS = ['AAA850730TR7', 'AAG150619E65', 'AAI580414GA9', 'AME750808D48']
 const MAX_REQUESTS = 1000
 const CONCURRENCY = 30 // Requests concurrentes
+const SAVE_TO_HISTORY = true // Guardar en history
 
 const dateFrom = new Date('2025-01-01T00:00:00Z')
 const dateTo = new Date('2025-12-31T23:59:59Z')
+
+// Buffer para bulk writes
+const buffer = []
+const BULK_SIZE = 100
 
 async function testAPI() {
   const client = new MongoClient(MONGO_URI)
@@ -33,6 +39,11 @@ async function testAPI() {
     
     // Inicializar pool de workers
     await filePool.init()
+    
+    // Obtener colección de history
+    const historyCol = client
+      .db('docs-history-migration-prod')
+      .collection('api_upload_history')
     
     // Obtener todas las bases de datos RFC
     console.log('📊 Obteniendo bases de datos RFC...')
@@ -90,6 +101,21 @@ async function testAPI() {
           
           if (!xmlBase64 && !pdfBase64) {
             stats.sinArchivos++
+            
+            if (SAVE_TO_HISTORY) {
+              await registrarBulk(historyCol, {
+                uuid: doc.uuid,
+                dbOrigen: selectedRFC,
+                fechaEmision: doc.fechaEmision,
+                fechaTimbrado: doc.fechaTimbrado,
+                status: 'failed',
+                error: {
+                  errorId: 1,
+                  mensaje: 'Sin archivos'
+                }
+              }, buffer, BULK_SIZE)
+            }
+            
             return
           }
           
@@ -120,19 +146,83 @@ async function testAPI() {
               
               if (!isXML) {
                 stats.validacionFallida++
+                
+                if (SAVE_TO_HISTORY) {
+                  await registrarBulk(historyCol, {
+                    uuid: doc.uuid,
+                    dbOrigen: selectedRFC,
+                    fechaEmision: doc.fechaEmision,
+                    fechaTimbrado: doc.fechaTimbrado,
+                    xmlExiste: !!xmlBase64,
+                    pdfExiste: !!pdfBase64,
+                    status: 'failed',
+                    error: {
+                      errorId: 2,
+                      mensaje: `Validación de payload fallida: document_type='xml' pero contenido NO es XML`
+                    }
+                  }, buffer, BULK_SIZE)
+                }
+                
                 return
               }
             } else if (docPayload.document_type === 'pdf') {
               if (!decoded.includes('%PDF')) {
                 stats.validacionFallida++
+                
+                if (SAVE_TO_HISTORY) {
+                  await registrarBulk(historyCol, {
+                    uuid: doc.uuid,
+                    dbOrigen: selectedRFC,
+                    fechaEmision: doc.fechaEmision,
+                    fechaTimbrado: doc.fechaTimbrado,
+                    xmlExiste: !!xmlBase64,
+                    pdfExiste: !!pdfBase64,
+                    status: 'failed',
+                    error: {
+                      errorId: 2,
+                      mensaje: `Validación de payload fallida: document_type='pdf' pero contenido NO es PDF`
+                    }
+                  }, buffer, BULK_SIZE)
+                }
+                
                 return
               }
             }
           }
           
           // Enviar al API
-          await enviarAPI('invoice', payload, doc.uuid)
+          const response = await enviarAPI('invoice', payload, doc.uuid)
           stats.exitosos++
+          
+          // Guardar en history
+          if (SAVE_TO_HISTORY) {
+            const jobId = response?.data?.job_id || null
+            const jobStatus = response?.data?.status || null
+            
+            const payloadSummary = {
+              entry_point: 'emision',
+              documents: payload.documents.map(d => ({
+                document_type: d.document_type,
+                data_length: d.document_data.length,
+                data_preview: d.document_data.substring(0, 50)
+              }))
+            }
+            
+            await registrarBulk(historyCol, {
+              uuid: doc.uuid,
+              dbOrigen: selectedRFC,
+              fechaEmision: doc.fechaEmision,
+              fechaTimbrado: doc.fechaTimbrado,
+              xmlExiste: !!xmlBase64,
+              pdfExiste: !!pdfBase64,
+              status: 'sent',
+              apiResponse: {
+                jobId,
+                jobStatus
+              },
+              payloadSent: payloadSummary
+            }, buffer, BULK_SIZE)
+          }
           
           // Log de progreso cada 100 requests
           if ((stats.exitosos + stats.fallidos) % 100 === 0) {
@@ -143,6 +233,24 @@ async function testAPI() {
           
         } catch (error) {
           stats.fallidos++
+          
+          if (SAVE_TO_HISTORY) {
+            const errorMsg = error.response?.data?.detail?.[0]?.msg || error.message || 'Error desconocido'
+            
+            await registrarBulk(historyCol, {
+              uuid: doc.uuid,
+              dbOrigen: selectedRFC,
+              fechaEmision: doc.fechaEmision,
+              fechaTimbrado: doc.fechaTimbrado,
+              status: 'failed',
+              error: {
+                errorId: 0,
+                mensaje: errorMsg,
+                statusCode: error.response?.status
+              }
+            }, buffer, BULK_SIZE)
+          }
+          
           if (stats.fallidos <= 5) {
             console.log(`❌ Error en documento ${index + 1}: ${error.message}`)
           }
@@ -153,6 +261,13 @@ async function testAPI() {
     )
     
     await Promise.all(tareas)
+    
+    // Flush final del buffer
+    if (SAVE_TO_HISTORY && buffer.length > 0) {
+      console.log(`\n📝 Guardando ${buffer.length} registros finales en history...`)
+      await historyCol.bulkWrite(buffer, { ordered: false })
+      console.log(`✅ Registros guardados en history`)
+    }
     
     const elapsed = (Date.now() - stats.startTime) / 1000
     const rate = (stats.total / elapsed * 60).toFixed(1)
