@@ -93,7 +93,7 @@ export async function leerBase64Seguro(source) {
   }
 }
 
-// Lectura ultra-optimizada: XML y PDF en paralelo total
+// Lectura ultra-optimizada: XML y PDF en paralelo total con detección automática de tipo
 export async function leerArchivosParalelo(sources) {
   // Intentar obtener XML: primero '001', si no existe intentar '000'
   let xmlSource = obtenerSourcePorTipo(sources, '001')
@@ -104,10 +104,49 @@ export async function leerArchivosParalelo(sources) {
   const pdfSource = obtenerSourcePorTipo(sources, '002')
   
   // Leer ambos archivos completamente en paralelo
-  const [xmlBase64, pdfBase64] = await Promise.all([
+  const [xmlData, pdfData] = await Promise.all([
     leerBase64Seguro(xmlSource),
     leerBase64Seguro(pdfSource)
   ])
+  
+  // Detectar el tipo real de cada archivo y corregir si están intercambiados
+  let xmlBase64 = xmlData
+  let pdfBase64 = pdfData
+  
+  // Si tenemos datos, verificar que coincidan con el tipo esperado
+  if (xmlData) {
+    const xmlDecoded = Buffer.from(xmlData, 'base64').toString('utf8', 0, 100)
+    const xmlIsActuallyPDF = xmlDecoded.includes('%PDF')
+    const xmlIsActuallyXML = xmlDecoded.includes('<?xml') || xmlDecoded.includes('<cfdi:') || xmlDecoded.includes('<Comprobante') || xmlDecoded.trim().startsWith('<')
+    
+    if (xmlIsActuallyPDF && !xmlIsActuallyXML) {
+      // El archivo XML es realmente un PDF, intercambiar
+      if (!pdfData) {
+        // Si no hay PDF, usar este como PDF
+        pdfBase64 = xmlData
+        xmlBase64 = null
+      }
+    }
+  }
+  
+  if (pdfData) {
+    const pdfDecoded = Buffer.from(pdfData, 'base64').toString('utf8', 0, 100)
+    const pdfIsActuallyXML = pdfDecoded.includes('<?xml') || pdfDecoded.includes('<cfdi:') || pdfDecoded.includes('<Comprobante') || pdfDecoded.trim().startsWith('<')
+    const pdfIsActuallyPDF = pdfDecoded.includes('%PDF')
+    
+    if (pdfIsActuallyXML && !pdfIsActuallyPDF) {
+      // El archivo PDF es realmente un XML, intercambiar
+      if (!xmlData || (xmlData && Buffer.from(xmlData, 'base64').toString('utf8', 0, 100).includes('%PDF'))) {
+        // Si no hay XML o el XML es realmente PDF, usar este como XML
+        xmlBase64 = pdfData
+        if (xmlData && Buffer.from(xmlData, 'base64').toString('utf8', 0, 100).includes('%PDF')) {
+          pdfBase64 = xmlData
+        } else {
+          pdfBase64 = null
+        }
+      }
+    }
+  }
   
   return { xmlBase64, pdfBase64 }
 }
