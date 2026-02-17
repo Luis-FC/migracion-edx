@@ -258,6 +258,50 @@ const dateTo = new Date('2025-12-31T23:59:59Z')
 
 async function main() {
 
+  // Inicializar pool de workers para lectura de archivos
+  await filePool.init()
+
+  const client = new MongoClient(config.mongoUri, {
+    maxPoolSize: 50,
+    minPoolSize: 10,
+    maxIdleTimeMS: 30000
+  })
+  
+  console.log('🔌 Conectando a MongoDB...')
+  await client.connect()
+  console.log('✅ Conectado a MongoDB')
+
+  // Obtener todas las bases de datos RFC dinámicamente
+  console.log('📊 Obteniendo bases de datos RFC...')
+  const allDBs = await client.db().admin().listDatabases()
+  rfcDBs = allDBs.databases
+    .filter(db => db.name.match(/^[A-Z0-9]{12,13}$/))
+    .map(db => db.name)
+    .slice(0, 1000) // Limitar a 1000 bases de datos
+  
+  console.log(`✅ Encontradas ${rfcDBs.length} bases de datos RFC`)
+
+  // Filtrar RFCs para esta instancia
+  myRFCs = totalInstances > 1
+    ? rfcDBs.filter((_, index) => index % totalInstances === (instanceId - 1))
+    : rfcDBs
+
+  if (totalInstances > 1) {
+    console.log(`\n🔀 Modo Multi-Instancia:`)
+    console.log(`   Instancia: ${instanceId}/${totalInstances}`)
+    console.log(`   RFCs asignados: ${myRFCs.length}/${rfcDBs.length}`)
+    console.log(`   Total CONCURRENCY del sistema: ${config.concurrency * totalInstances}`)
+    console.log(``)
+  }
+
+  const historyCol = client
+    .db('docs-history-migration-prod')
+    .collection('api_upload_history')
+
+  const omittedStats = {}
+
+  for (const dbName of myRFCs) {
+
     omittedStats[dbName] = { historial: 0, otros: 0 }
 
     const col = client.db(dbName).collection('data')
