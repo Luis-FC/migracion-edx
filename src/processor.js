@@ -156,7 +156,7 @@ export async function procesarDoc(
     return
   }
   
-  logger.info(`✅ [VALIDACIÓN] Payload validado: ${payload.documents.length} documentos correctos`)
+  //logger.info(`✅ [VALIDACIÓN] Payload validado: ${payload.documents.length} documentos correctos`)
 
   try {
 

@@ -2,6 +2,7 @@
  * Rate Limiter para controlar requests al API
  * Implementa sliding window para límite de requests por segundo
  */
+import { logger } from './logger.js'
 
 export class RateLimiter {
   constructor(maxRequests, windowMs = 1000) {
@@ -22,7 +23,7 @@ export class RateLimiter {
       const waitTime = this.windowMs - (now - oldestRequest)
       
       if (waitTime > 0) {
-        console.log(`⏳ [RATE LIMIT] Esperando ${waitTime}ms (${this.requests.length}/${this.maxRequests} requests en ventana de ${this.windowMs}ms)`)
+        //logger.info(`⏳ [RATE LIMIT] Esperando ${waitTime}ms (${this.requests.length}/${this.maxRequests} requests en ventana de ${this.windowMs}ms)`)
         await this.sleep(waitTime)
         return this.acquire() // Reintentar después de esperar
       }
