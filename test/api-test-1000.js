@@ -1,6 +1,7 @@
 /**
  * Script para probar el API con 1000 requests
  * Usa un RFC que NO esté en la lista de excluidos
+ * Busca UN SOLO RFC que tenga al menos 1000 documentos disponibles
  * 
  * Uso:
  *   node test/api-test-1000.js
@@ -40,6 +41,11 @@ async function testAPI() {
     // Inicializar pool de workers
     await filePool.init()
     
+    // Obtener colección de history
+    const historyCol = client
+      .db('docs-history-migration-prod')
+      .collection('api_upload_history')
+    
     // Obtener todas las bases de datos RFC
     console.log('📊 Obteniendo bases de datos RFC...')
     const allDBs = await client.db().admin().listDatabases()
@@ -54,80 +60,82 @@ async function testAPI() {
     }
     
     console.log(`✅ Encontradas ${rfcDBs.length} bases de datos RFC válidas`)
-    console.log(`📝 Usando RFC: ${rfcDBs[0]}`)
     
-    // Usar el primer RFC disponible
-    const selectedRFC = rfcDBs[0]
-    const col = client.db(selectedRFC).collection('data')
+    // Buscar UN SOLO RFC que tenga al menos 1000 documentos
+    console.log(`\n🔍 Buscando UN RFC con al menos ${MAX_REQUESTS} documentos no procesados...`)
     
-    // Buscar documentos con archivos
-    console.log(`\n🔍 Buscando documentos con archivos en ${selectedRFC}...`)
+    let selectedRFC = null
+    let allDocsToProcess = []
     
-    // Cargar UUIDs ya enviados desde history
-    console.log(`📋 Cargando UUIDs ya procesados desde history...`)
-    const historyCol = client
-      .db('docs-history-migration-prod')
-      .collection('api_upload_history')
-    
-    const enviadosSet = new Set()
-    const cursor = historyCol.find(
-      {
-        dbOrigen: selectedRFC,
-        fechaTimbrado: { $gte: dateFrom, $lte: dateTo }
-      },
-      { projection: { uuid: 1 } }
-    )
-    
-    for await (const d of cursor) {
-      enviadosSet.add(d.uuid)
-    }
-    
-    console.log(`✅ Encontrados ${enviadosSet.size} documentos ya procesados (se omitirán)`)
-    
-    // Buscar documentos hasta completar 1000 exitosos
-    console.log(`\n🔍 Buscando documentos no procesados...`)
-    const docsToProcess = []
-    let skip = 0
-    const batchSize = 500
-    
-    while (docsToProcess.length < MAX_REQUESTS) {
-      const batch = await col.find({
-        fechaTimbrado: { $gte: dateFrom, $lte: dateTo },
-        sources: { $exists: true, $ne: [] }
-      })
-      .skip(skip)
-      .limit(batchSize)
-      .toArray()
+    for (const rfcCandidate of rfcDBs) {
+      console.log(`\n🔍 Revisando RFC: ${rfcCandidate}`)
+      const col = client.db(rfcCandidate).collection('data')
       
-      if (batch.length === 0) {
-        console.log(`⚠️  No hay más documentos disponibles. Solo se encontraron ${docsToProcess.length} documentos no procesados.`)
-        break
+      // Cargar UUIDs ya enviados desde history para este RFC
+      const enviadosSet = new Set()
+      const cursor = historyCol.find(
+        {
+          dbOrigen: rfcCandidate,
+          fechaTimbrado: { $gte: dateFrom, $lte: dateTo }
+        },
+        { projection: { uuid: 1 } }
+      )
+      
+      for await (const d of cursor) {
+        enviadosSet.add(d.uuid)
       }
       
-      // Filtrar los que no están en history
-      const nuevos = batch.filter(doc => !enviadosSet.has(doc.uuid))
-      docsToProcess.push(...nuevos)
+      console.log(`   Ya procesados: ${enviadosSet.size}`)
       
-      skip += batchSize
+      // Buscar documentos no procesados de este RFC
+      let skip = 0
+      const batchSize = 500
+      const rfcDocs = []
       
-      if (docsToProcess.length >= MAX_REQUESTS) {
+      while (rfcDocs.length < MAX_REQUESTS) {
+        const batch = await col.find({
+          fechaTimbrado: { $gte: dateFrom, $lte: dateTo },
+          sources: { $exists: true, $ne: [] }
+        })
+        .skip(skip)
+        .limit(batchSize)
+        .toArray()
+        
+        if (batch.length === 0) {
+          break
+        }
+        
+        // Filtrar los que no están en history
+        const nuevos = batch.filter(doc => !enviadosSet.has(doc.uuid))
+        rfcDocs.push(...nuevos)
+        
+        skip += batchSize
+        
+        if (rfcDocs.length >= MAX_REQUESTS) {
+          break
+        }
+      }
+      
+      if (rfcDocs.length >= MAX_REQUESTS) {
+        selectedRFC = rfcCandidate
+        allDocsToProcess = rfcDocs.slice(0, MAX_REQUESTS).map(doc => ({ ...doc, dbOrigen: selectedRFC }))
+        console.log(`   ✅ RFC seleccionado: ${selectedRFC} con ${allDocsToProcess.length} documentos`)
         break
+      } else {
+        console.log(`   ⚠️  Solo tiene ${rfcDocs.length} documentos disponibles (necesita ${MAX_REQUESTS})`)
       }
     }
     
-    // Tomar exactamente MAX_REQUESTS
-    const finalDocs = docsToProcess.slice(0, MAX_REQUESTS)
-    
-    if (finalDocs.length === 0) {
-      console.log('⚠️  Todos los documentos ya fueron procesados')
+    if (!selectedRFC || allDocsToProcess.length === 0) {
+      console.log('\n⚠️  No se encontró ningún RFC con al menos 1000 documentos no procesados')
       return
     }
     
-    console.log(`✅ Encontrados ${finalDocs.length} documentos no procesados`)
-    console.log(`\n🚀 Iniciando prueba con ${finalDocs.length} requests...`)
+    console.log(`\n✅ RFC seleccionado: ${selectedRFC}`)
+    console.log(`✅ Documentos a procesar: ${allDocsToProcess.length}`)
+    
+    console.log(`\n🚀 Iniciando prueba con ${allDocsToProcess.length} requests...`)
     console.log(`   Concurrencia: ${CONCURRENCY}`)
-    console.log(`   RFC: ${selectedRFC}`)
-    console.log(`   Ya procesados (omitidos): ${enviadosSet.size}`)
     console.log(``)
     
     const limit = pLimit(CONCURRENCY)
@@ -140,7 +148,7 @@ async function testAPI() {
       startTime: Date.now()
     }
     
-    const tareas = finalDocs.map((doc, index) => 
+    const tareas = allDocsToProcess.map((doc, index) => 
       limit(async () => {
         try {
           // Leer archivos
