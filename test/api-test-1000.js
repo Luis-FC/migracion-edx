@@ -40,11 +40,6 @@ async function testAPI() {
     // Inicializar pool de workers
     await filePool.init()
     
-    // Obtener colección de history
-    const historyCol = client
-      .db('docs-history-migration-prod')
-      .collection('api_upload_history')
-    
     // Obtener todas las bases de datos RFC
     console.log('📊 Obteniendo bases de datos RFC...')
     const allDBs = await client.db().admin().listDatabases()
@@ -70,7 +65,7 @@ async function testAPI() {
     const docs = await col.find({
       fechaTimbrado: { $gte: dateFrom, $lte: dateTo },
       sources: { $exists: true, $ne: [] }
-    }).limit(MAX_REQUESTS).toArray()
+    }).limit(MAX_REQUESTS * 2).toArray() // Traer más por si hay duplicados
     
     if (docs.length === 0) {
       console.log('❌ No se encontraron documentos con archivos')
@@ -78,9 +73,41 @@ async function testAPI() {
     }
     
     console.log(`✅ Encontrados ${docs.length} documentos`)
-    console.log(`\n🚀 Iniciando prueba con ${Math.min(docs.length, MAX_REQUESTS)} requests...`)
+    
+    // Cargar UUIDs ya enviados desde history
+    console.log(`📋 Cargando UUIDs ya procesados desde history...`)
+    const historyCol = client
+      .db('docs-history-migration-prod')
+      .collection('api_upload_history')
+    
+    const enviadosSet = new Set()
+    const cursor = historyCol.find(
+      {
+        dbOrigen: selectedRFC,
+        fechaTimbrado: { $gte: dateFrom, $lte: dateTo },
+        $or: [{ status: "sent" }, { "error.errorId": 1 }]
+      },
+      { projection: { uuid: 1 } }
+    )
+    
+    for await (const d of cursor) {
+      enviadosSet.add(d.uuid)
+    }
+    
+    console.log(`✅ Encontrados ${enviadosSet.size} documentos ya procesados (se omitirán)`)
+    
+    // Filtrar documentos no procesados
+    const docsToProcess = docs.filter(doc => !enviadosSet.has(doc.uuid)).slice(0, MAX_REQUESTS)
+    
+    if (docsToProcess.length === 0) {
+      console.log('⚠️  Todos los documentos ya fueron procesados')
+      return
+    }
+    
+    console.log(`\n🚀 Iniciando prueba con ${docsToProcess.length} requests...`)
     console.log(`   Concurrencia: ${CONCURRENCY}`)
     console.log(`   RFC: ${selectedRFC}`)
+    console.log(`   Omitidos: ${enviadosSet.size}`)
     console.log(``)
     
     const limit = pLimit(CONCURRENCY)
@@ -93,7 +120,7 @@ async function testAPI() {
       startTime: Date.now()
     }
     
-    const tareas = docs.slice(0, MAX_REQUESTS).map((doc, index) => 
+    const tareas = docsToProcess.map((doc, index) => 
       limit(async () => {
         try {
           // Leer archivos
