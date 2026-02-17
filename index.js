@@ -282,7 +282,6 @@ async function main() {
   rfcDBs = allDBs.databases
     .filter(db => db.name.match(/^[A-Z0-9]{12,13}$/))
     .map(db => db.name)
-    .slice(0, 1000) // Limitar a 1000 bases de datos
   
   console.log(`✅ Encontradas ${rfcDBs.length} bases de datos RFC`)
 
