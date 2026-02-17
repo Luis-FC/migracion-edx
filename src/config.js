@@ -23,7 +23,7 @@ export const config = {
   
   // Performance
   concurrency: parseInt(process.env.CONCURRENCY || '30', 10),
-  bulkSize: parseInt(process.env.BULK_SIZE || '500', 10),
+  bulkSize: parseInt(process.env.BULK_SIZE || '100', 10), // Reducido de 500 a 100
   batchMultiplier: parseFloat(process.env.BATCH_MULTIPLIER || '2.5'),
   cursorBatchMultiplier: parseInt(process.env.CURSOR_BATCH_MULTIPLIER || '10', 10),
   

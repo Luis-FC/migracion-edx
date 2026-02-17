@@ -264,7 +264,14 @@ async function main() {
   const client = new MongoClient(config.mongoUri, {
     maxPoolSize: 50,
     minPoolSize: 10,
-    maxIdleTimeMS: 30000
+    maxIdleTimeMS: 300000, // 5 minutos
+    socketTimeoutMS: 300000, // 5 minutos
+    serverSelectionTimeoutMS: 30000, // 30 segundos
+    heartbeatFrequencyMS: 10000, // 10 segundos
+    keepAlive: true,
+    keepAliveInitialDelay: 30000, // 30 segundos
+    retryWrites: true,
+    retryReads: true
   })
   
   console.log('🔌 Conectando a MongoDB...')
@@ -405,8 +412,27 @@ async function main() {
     }
   }
 
-  if (buffer.length)
-    await historyCol.bulkWrite(buffer, { ordered: false })
+  // Flush final del buffer con reintentos
+  if (buffer.length) {
+    console.log(`📝 Guardando ${buffer.length} registros finales en history...`)
+    let retries = 3
+    while (retries > 0) {
+      try {
+        await historyCol.bulkWrite(buffer, { ordered: false })
+        console.log(`✅ Registros finales guardados correctamente`)
+        break
+      } catch (error) {
+        retries--
+        if (retries === 0) {
+          console.error(`❌ Error guardando registros finales después de 3 intentos:`, error.message)
+          throw error
+        }
+        const backoffMs = (4 - retries) * 2000
+        console.log(`⚠️  Error guardando registros finales, reintentando en ${backoffMs}ms... (${retries} intentos restantes)`)
+        await new Promise(resolve => setTimeout(resolve, backoffMs))
+      }
+    }
+  }
 
   // Destruir pool de workers
   await filePool.destroy()
